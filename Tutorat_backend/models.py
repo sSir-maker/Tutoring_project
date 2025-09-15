@@ -37,6 +37,11 @@ class User(Base):
     google_id = Column(String, unique=True, nullable=True)  # Pour identifier l’utilisateur Google
     latitude = Column(Float, nullable=True)
     longitude = Column(Float, nullable=True)
+    first_name = Column(String, nullable=True)   # <— nouveau
+    last_name  = Column(String, nullable=True)
+    next_exam_subject = Column(String, nullable=True)  # "Algèbre" etc.
+    next_exam_date = Column(Date, nullable=True)
+    
 
     subjects = relationship(
         "Subject",
@@ -74,6 +79,10 @@ class HelpRequest(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
     latitude = Column(Float, nullable=True)
     longitude = Column(Float, nullable=True)
+    objective = Column(String, nullable=True)     # ex: "Comprendre un concept"
+    duration_min = Column(Integer, nullable=True) # 5/15/30/60
+    budget_cents = Column(Integer, nullable=True) # ex: 1500 = 15.00 $
+    mode = Column(String, nullable=True) # "online"|"in_person"|"hybrid"
     
     # Relations
     student = relationship("User", foreign_keys=[student_id])

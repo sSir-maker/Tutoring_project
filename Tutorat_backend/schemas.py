@@ -1,11 +1,13 @@
  # Définit les "schemas" de validation et de réponses de l'API (Pydantic)
 # schemas.py
 
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, ConfigDict, Field, AliasChoices
 from typing import List, Optional, Any #gestion des matieres
 #import datetime
 from datetime import datetime
 from datetime import time
+from datetime import date
+
 
 #commentaire rajouter le 1er aout pour refaire la fonction matiere
 # class UserBase(BaseModel):
@@ -25,12 +27,14 @@ from datetime import time
 #     "from_attributes": True
 # }
 
+# schemas.py
+
+# ---------- Auth ----------
 class Token(BaseModel):
     access_token: str
     token_type: str
-#fin de gestion authentification
 
-#Debut gestion ajout matiere
+# ---------- Subjects ----------
 class SubjectBase(BaseModel):
     name: str
 
@@ -39,43 +43,68 @@ class SubjectCreate(SubjectBase):
 
 class SubjectOut(SubjectBase):
     id: int
-    model_config = {
-    "from_attributes": True
-}
+    model_config = ConfigDict(from_attributes=True)
 
+# ---------- Users ----------
 class UserBase(BaseModel):
     email: EmailStr
     is_tutor: bool
 
+# --- Inscription Étudiant (classique) ---
+class StudentRegister(BaseModel):
+    email: EmailStr
+    password: str
+    first_name: Optional[str] = None
+    last_name: Optional[str] = None
+
+# --- Inscription Tuteur (classique) ---
+class TutorRegister(BaseModel):
+    email: EmailStr
+    password: str
+    subjects: List[int]                  # OBLIGATOIRE pour tuteur
+    first_name: Optional[str] = None
+    last_name: Optional[str] = None
+
+
 class UserCreate(UserBase):
-    password: Optional[str] = None
+   # supprimer pour eviter des doublons email: EmailStr
+    password: Optional[str] = None            # peut être None pour Google
+    # Accepte “is_tutor” ou “isTutor”
+    is_tutor: bool = Field(validation_alias=AliasChoices("is_tutor", "isTutor"))
     google_id: Optional[str] = None
-    subjects: Optional[List[int]] = None  # Liste d’IDs de matières pour les tuteurs
+    subjects: Optional[List[int]] = None      # IDs de matières (côté entrée)
     latitude: Optional[float] = None
     longitude: Optional[float] = None
+    first_name: Optional[str] = None
+    last_name: Optional[str] = None
 
 class UserOut(UserBase):
     id: int
     is_active: bool
     google_id: Optional[str] = None
-    subjects: Optional[List[SubjectOut]] = None
+    subjects: Optional[List[SubjectOut]] = None  # objets matières (côté sortie)
     latitude: Optional[float] = None
     longitude: Optional[float] = None
+    first_name: Optional[str] = None
+    last_name: Optional[str] = None
+    next_exam_subject: Optional[str] = None     # AJOUT
+    next_exam_date: Optional[date] = None       # AJOUT
+   # class Config: orm_mode = True
 
-    model_config = {
-    "from_attributes": True
-}
 
-class Token(BaseModel):
-    access_token: str
-    token_type: str
+    # Pydantic v2 : autorise la validation depuis des attributs d'objets ORM
+    model_config = ConfigDict(from_attributes=True)
 
-#Demande d'aide de l'etudiant-geolocalisation
+# ---------- Help Requests ----------
 class HelpRequestCreate(BaseModel):
     subject_id: int
     description: Optional[str] = None
     latitude: Optional[float] = None
     longitude: Optional[float] = None
+    objective: Optional[str] = None
+    duration_min: Optional[int] = None
+    budget_cents: Optional[int] = None
+    mode: Optional[str] = None  # "online" | "in_person" | "hybrid"
 
 class HelpRequestOut(BaseModel):
     id: int
@@ -86,11 +115,9 @@ class HelpRequestOut(BaseModel):
     latitude: Optional[float] = None
     longitude: Optional[float] = None
 
-    model_config = {
-    "from_attributes": True
-}
+    model_config = ConfigDict(from_attributes=True)
 
-#gestion des disponibilites du tuteur
+# ---------- Availability ----------
 class AvailabilityBase(BaseModel):
     day_of_week: int
     start_time: time
@@ -105,11 +132,9 @@ class AvailabilityOut(AvailabilityBase):
     id: int
     tutor_id: int
 
-    model_config = {
-    "from_attributes": True
-}
+    model_config = ConfigDict(from_attributes=True)
 
-#Booking
+# ---------- Booking ----------
 class BookingCreate(BaseModel):
     tutor_id: int
     availability_id: int
@@ -123,19 +148,17 @@ class BookingOut(BaseModel):
     scheduled_for: datetime
     status: str
 
-    model_config = {
-    "from_attributes": True
-}
+    model_config = ConfigDict(from_attributes=True)
 
-#Recherche des tuteurs et renvoie de reponse
+# ---------- Search ----------
 class TutorSearchResultOut(BaseModel):
-    tutor: UserOut   # Le schéma déjà existant du tuteur
+    tutor: UserOut
     distance_km: float
-    average_rating: Optional[float] = None  # Ajout de la note moyenne
+    average_rating: Optional[float] = None
 
-    model_config = {
-    "from_attributes": True
-}
+    model_config = ConfigDict(from_attributes=True)
+
+
 
 #Notation - Avis
 class ReviewCreate(BaseModel):
@@ -153,8 +176,11 @@ class ReviewOut(BaseModel):
     comment: Optional[str] = None
     created_at: datetime
 
-    model_config = {
-    "from_attributes": True
-}
+    model_config = ConfigDict (
+    from_attributes = True)
+
+class NextExamUpdate(BaseModel):                 # AJOUT
+    subject: str
+    date: date
 
 

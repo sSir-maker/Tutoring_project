@@ -21,33 +21,35 @@ def get_user_by_google_id(db: Session, google_id: str):
     """Recherche un user par identifiant Google"""
     return db.query(User).filter(User.google_id == google_id).first()
 
-def create_user(db: Session, user: UserCreate):
-    """Crée un user, local ou via Google"""
-    if user.google_id:
-        # Si google_id est fourni => compte Google
-        db_user = User(
-            email=user.email,
-            google_id=user.google_id,
-            is_tutor=user.is_tutor,
-            hashed_password=None  # Pas de mot de passe pour compte Google only
-        )
-    else:
-        # Compte classique
-        hashed_password = pwd_context.hash(user.password)
-        db_user = User(
-            email=user.email,
-            hashed_password=hashed_password,
-            is_tutor=user.is_tutor
-        )
-    db.add(db_user)
-    db.commit()
-    db.refresh(db_user)
-    # Ajout le 1er aout. Associer les matières au tuteur après création
-    if user.is_tutor and user.subjects:
-        db_user.subjects = [db.query(Subject).get(subj_id) for subj_id in user.subjects]
-        db.commit()
-        db.refresh(db_user)
-    return db_user
+# def create_user(db: Session, user: UserCreate):
+#     """Crée un user, local ou via Google"""
+#     if user.google_id:
+#         # Si google_id est fourni => compte Google
+#         db_user = User(
+#             email=user.email,
+#             google_id=user.google_id,
+#             is_tutor=user.is_tutor,
+#             hashed_password=None,  # Pas de mot de passe pour compte Google only
+#             first_name=user.first_name,      # <— nouveaux
+#             last_name=user.last_name
+#         )
+#     else:
+#         # Compte classique
+#         hashed_password = pwd_context.hash(user.password)
+#         db_user = User(
+#             email=user.email,
+#             hashed_password=hashed_password,
+#             is_tutor=user.is_tutor
+#         )
+#     db.add(db_user)
+#     db.commit()
+#     db.refresh(db_user)
+#     # Ajout le 1er aout. Associer les matières au tuteur après création
+#     if user.is_tutor and user.subjects:
+#         db_user.subjects = [db.query(Subject).get(subj_id) for subj_id in user.subjects]
+#         db.commit()
+#         db.refresh(db_user)
+#     return db_user
 
 def authenticate_user(db: Session, email: str, password: str):
     """Vérifie l'email et le mot de passe pour login classique"""
@@ -87,7 +89,9 @@ def create_user(db: Session, user: UserCreate):
             email=user.email,
             google_id=user.google_id,
             is_tutor=user.is_tutor,
-            hashed_password=None
+            hashed_password=None,
+            first_name=user.first_name,      # <— nouveaux
+            last_name=user.last_name
         )
     else:
         from passlib.context import CryptContext
@@ -96,7 +100,9 @@ def create_user(db: Session, user: UserCreate):
         db_user = User(
             email=user.email,
             hashed_password=hashed_password,
-            is_tutor=user.is_tutor
+            is_tutor=user.is_tutor,
+            first_name=user.first_name,
+            last_name=user.last_name
         )
     db.add(db_user)
     db.commit()
@@ -105,6 +111,7 @@ def create_user(db: Session, user: UserCreate):
     if user.is_tutor and user.subjects:
         add_subjects_to_tutor(db, db_user, user.subjects)
     return db_user
+
 #Demande d'aide de l'etudiant-geolocalisation
 def create_help_request(db: Session, student_id: int, help_request: HelpRequestCreate):
     db_request = HelpRequest(
@@ -112,7 +119,11 @@ def create_help_request(db: Session, student_id: int, help_request: HelpRequestC
         subject_id=help_request.subject_id,
         description=help_request.description,
         latitude=help_request.latitude,
-        longitude=help_request.longitude
+        longitude=help_request.longitude,
+        objective=help_request.objective,          # <— nouveaux
+        duration_min=help_request.duration_min,
+        budget_cents=help_request.budget_cents,
+        mode=help_request.mode
     )
     db.add(db_request)
     db.commit()

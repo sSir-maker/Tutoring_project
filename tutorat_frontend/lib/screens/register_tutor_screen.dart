@@ -3,13 +3,19 @@ import '../services/api_service.dart';
 import '../models/user.dart';
 
 class RegisterTutorScreen extends StatefulWidget {
+  const RegisterTutorScreen({super.key});
+
   @override
   State<RegisterTutorScreen> createState() => _RegisterTutorScreenState();
 }
 
 class _RegisterTutorScreenState extends State<RegisterTutorScreen> {
-  final _emailController = TextEditingController();
-  final _passwordController = TextEditingController();
+  final _firstNameController = TextEditingController();
+  final _lastNameController  = TextEditingController();
+  final _emailController     = TextEditingController();
+  final _passwordController  = TextEditingController();
+
+  final _formKey = GlobalKey<FormState>();
   final _api = ApiService();
   List<Subject> subjects = [];
   List<int> selectedSubjectIds = [];
@@ -22,7 +28,16 @@ class _RegisterTutorScreenState extends State<RegisterTutorScreen> {
     _loadSubjects();
   }
 
-  void _loadSubjects() async {
+  @override
+  void dispose() {
+    _firstNameController.dispose();
+    _lastNameController.dispose();
+    _emailController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadSubjects() async {
     try {
       final fetched = await _api.fetchSubjects();
       setState(() { subjects = fetched; });
@@ -31,16 +46,23 @@ class _RegisterTutorScreenState extends State<RegisterTutorScreen> {
     }
   }
 
-  void _register() async {
+  Future<void> _register() async {
+    if (!_formKey.currentState!.validate()) return;
+    if (selectedSubjectIds.isEmpty) {
+      setState(() { _error = "Veuillez choisir au moins une matière."; });
+      return;
+    }
     setState(() { _loading = true; _error = null; });
     try {
-      await _api.register(
-        _emailController.text,
-        _passwordController.text,
-        true, // isTutor = true
+      await _api.registerTutor(
+        email: _emailController.text.trim(),
+        password: _passwordController.text,
         subjects: selectedSubjectIds,
+        firstName: _firstNameController.text.trim().isEmpty ? null : _firstNameController.text.trim(),
+        lastName:  _lastNameController.text.trim().isEmpty  ? null : _lastNameController.text.trim(),
       );
-      Navigator.pop(context); // Retour à la connexion
+      if (!mounted) return;
+      Navigator.pop(context);
     } catch (e) {
       setState(() { _error = e.toString(); });
     }
@@ -50,35 +72,90 @@ class _RegisterTutorScreenState extends State<RegisterTutorScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text('Inscription Tuteur')),
+      appBar: AppBar(title: const Text('Inscription Tuteur')),
       body: Padding(
-        padding: EdgeInsets.all(20),
-        child: ListView(
-          children: [
-            TextField(controller: _emailController, decoration: InputDecoration(labelText: "Email")),
-            TextField(controller: _passwordController, decoration: InputDecoration(labelText: "Mot de passe"), obscureText: true),
-            SizedBox(height: 16),
-            Text("Choisissez vos matières :"),
-            ...subjects.map((s) => CheckboxListTile(
-                  value: selectedSubjectIds.contains(s.id),
-                  onChanged: (val) {
-                    setState(() {
-                      if (val == true) {
-                        selectedSubjectIds.add(s.id);
-                      } else {
-                        selectedSubjectIds.remove(s.id);
-                      }
-                    });
-                  },
-                  title: Text(s.name),
-                )),
-            if (_error != null) Text(_error!, style: TextStyle(color: Colors.red)),
-            SizedBox(height: 20),
-            ElevatedButton(
-              onPressed: _loading ? null : _register,
-              child: Text(_loading ? "Inscription..." : "Inscription"),
-            ),
-          ],
+        padding: const EdgeInsets.all(20),
+        child: Form(
+          key: _formKey,
+          child: ListView(
+            children: [
+              // Prénom
+              TextFormField(
+                controller: _firstNameController,
+                textInputAction: TextInputAction.next,
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(labelText: 'Prénom'),
+                autofillHints: const [AutofillHints.givenName],
+              ),
+              const SizedBox(height: 12),
+
+              // Nom
+              TextFormField(
+                controller: _lastNameController,
+                textInputAction: TextInputAction.next,
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(labelText: 'Nom'),
+                autofillHints: const [AutofillHints.familyName],
+              ),
+              const SizedBox(height: 12),
+
+              // Email
+              TextFormField(
+                controller: _emailController,
+                textInputAction: TextInputAction.next,
+                keyboardType: TextInputType.emailAddress,
+                decoration: const InputDecoration(labelText: 'Email'),
+                autofillHints: const [AutofillHints.email],
+                validator: (v) {
+                  if (v == null || v.trim().isEmpty) return 'Email requis';
+                  if (!v.contains('@')) return 'Email invalide';
+                  return null;
+                },
+              ),
+              const SizedBox(height: 12),
+
+              // Mot de passe
+              TextFormField(
+                controller: _passwordController,
+                obscureText: true,
+                decoration: const InputDecoration(labelText: 'Mot de passe'),
+                autofillHints: const [AutofillHints.newPassword],
+                validator: (v) {
+                  if (v == null || v.isEmpty) return 'Mot de passe requis';
+                  if (v.length < 6) return '6 caractères minimum';
+                  return null;
+                },
+              ),
+              const SizedBox(height: 16),
+
+              Text("Choisissez vos matières :", style: Theme.of(context).textTheme.titleMedium),
+              const SizedBox(height: 8),
+              ...subjects.map((s) => CheckboxListTile(
+                    value: selectedSubjectIds.contains(s.id),
+                    onChanged: (val) {
+                      setState(() {
+                        if (val == true) {
+                          selectedSubjectIds.add(s.id);
+                        } else {
+                          selectedSubjectIds.remove(s.id);
+                        }
+                      });
+                    },
+                    title: Text(s.name),
+                  )),
+
+              if (_error != null) ...[
+                const SizedBox(height: 8),
+                Text(_error!, style: const TextStyle(color: Colors.red)),
+              ],
+              const SizedBox(height: 8),
+
+              ElevatedButton(
+                onPressed: _loading ? null : _register,
+                child: Text(_loading ? "Inscription..." : "Inscription"),
+              ),
+            ],
+          ),
         ),
       ),
     );

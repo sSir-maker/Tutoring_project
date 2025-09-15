@@ -1,5 +1,12 @@
 import 'package:flutter/material.dart';
 import '../services/api_service.dart';
+import 'package:tutorat_frontend/core/api.dart';
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -8,26 +15,44 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
+  final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _api = ApiService();
   String? _error;
   bool _loading = false;
 
-  void _login() async {
+  // 
+  
+  Future<void> _login() async {
     setState(() { _loading = true; _error = null; });
     try {
-      await _api.login(_emailController.text, _passwordController.text);
-      
-      if (!mounted) return; // OU: if (!context.mounted) return;
-    Navigator.of(context).pushReplacementNamed('/home');
+      // 1) login -> stocke un jeton NON NUL, sinon exception
+      await _api.login(_emailController.text.trim(), _passwordController.text);
+
+      // 2) on récupère le profil
+      final me = await _api.getCurrentUser();
+
+      if (!mounted) return;
+
+      // 3) route selon le type d'utilisateur
+      // (pour l'instant tout le monde vers /student)
+      Navigator.pushReplacementNamed(context, '/student');
+
     } catch (e) {
-      if(!mounted) return;
       setState(() { _error = e.toString(); });
-    } 
-    setState(() { _loading = false; });
-    
+    } finally {
+      if (mounted) setState(() { _loading = false; });
+    }
   }
+
+@override
+  void dispose() {
+    _emailController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
 
   @override
   Widget build(BuildContext context) {

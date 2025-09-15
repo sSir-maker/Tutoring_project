@@ -9,19 +9,37 @@ class RegisterScreen extends StatefulWidget {
 }
 
 class _RegisterScreenState extends State<RegisterScreen> {
-  final _emailController = TextEditingController();
-  final _passwordController = TextEditingController();
-  bool _isTutor = false;
+  final _firstNameController = TextEditingController();
+  final _lastNameController  = TextEditingController();
+  final _emailController     = TextEditingController();
+  final _passwordController  = TextEditingController();
+
+  final _formKey = GlobalKey<FormState>();
   final _api = ApiService();
   String? _error;
   bool _loading = false;
 
-  void _register() async {
+  @override
+  void dispose() {
+    _firstNameController.dispose();
+    _lastNameController.dispose();
+    _emailController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _register() async {
+    if (!_formKey.currentState!.validate()) return;
     setState(() { _loading = true; _error = null; });
     try {
-      await _api.register(_emailController.text, _passwordController.text, _isTutor, subjects: null);
-      if (!mounted) return; // <--- Vérification recommandée
-      Navigator.pop(context); // Retour a la connexion
+      await _api.registerStudent(
+        email: _emailController.text.trim(),
+        password: _passwordController.text,
+        firstName: _firstNameController.text.trim().isEmpty ? null : _firstNameController.text.trim(),
+        lastName:  _lastNameController.text.trim().isEmpty  ? null : _lastNameController.text.trim(),
+      );
+      if (!mounted) return;
+      Navigator.pop(context); // Retour à l’écran de login
     } catch (e) {
       setState(() { _error = e.toString(); });
     }
@@ -31,30 +49,73 @@ class _RegisterScreenState extends State<RegisterScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text('Inscription Etudiant')),
+      appBar: AppBar(title: const Text('Inscription Étudiant')),
       body: Padding(
-        padding: EdgeInsets.all(20),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            TextField(controller: _emailController, decoration: InputDecoration(labelText: "Email")),
-            TextField(controller: _passwordController, decoration: InputDecoration(labelText: "Mot de passe"), obscureText: true),
-           
-           //Modification apportee le 1er pour supprimer la case a cocher pour un tutor et le remplacer par une page distincte
-            // Row(
-            //   children: [
-            //     Checkbox(value: _isTutor, onChanged: (v) => setState(() => _isTutor = v ?? false)),
-            //     Text("Je veux être tuteur"),
-            //   ],
-            // ),
-            
-            if (_error != null) Text(_error!, style: TextStyle(color: Colors.red)),
-            SizedBox(height: 20),
-            ElevatedButton(
-              onPressed: _loading ? null : _register,
-              child: Text(_loading ? "Inscription..." : "Inscription"),
-            ),
-          ],
+        padding: const EdgeInsets.all(20),
+        child: Form(
+          key: _formKey,
+          child: ListView(
+            children: [
+              // Prénom
+              TextFormField(
+                controller: _firstNameController,
+                textInputAction: TextInputAction.next,
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(labelText: 'Prénom'),
+                autofillHints: const [AutofillHints.givenName],
+                // facultatif : pas de validator => champ optionnel
+              ),
+              const SizedBox(height: 12),
+
+              // Nom
+              TextFormField(
+                controller: _lastNameController,
+                textInputAction: TextInputAction.next,
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(labelText: 'Nom'),
+                autofillHints: const [AutofillHints.familyName],
+              ),
+              const SizedBox(height: 12),
+
+              // Email
+              TextFormField(
+                controller: _emailController,
+                textInputAction: TextInputAction.next,
+                keyboardType: TextInputType.emailAddress,
+                decoration: const InputDecoration(labelText: 'Email'),
+                autofillHints: const [AutofillHints.email],
+                validator: (v) {
+                  if (v == null || v.trim().isEmpty) return 'Email requis';
+                  if (!v.contains('@')) return 'Email invalide';
+                  return null;
+                },
+              ),
+              const SizedBox(height: 12),
+
+              // Mot de passe
+              TextFormField(
+                controller: _passwordController,
+                obscureText: true,
+                decoration: const InputDecoration(labelText: 'Mot de passe'),
+                autofillHints: const [AutofillHints.newPassword],
+                validator: (v) {
+                  if (v == null || v.isEmpty) return 'Mot de passe requis';
+                  if (v.length < 6) return '6 caractères minimum';
+                  return null;
+                },
+              ),
+              const SizedBox(height: 16),
+
+              if (_error != null)
+                Text(_error!, style: const TextStyle(color: Colors.red)),
+              const SizedBox(height: 8),
+
+              ElevatedButton(
+                onPressed: _loading ? null : _register,
+                child: Text(_loading ? 'Inscription...' : 'Inscription'),
+              ),
+            ],
+          ),
         ),
       ),
     );

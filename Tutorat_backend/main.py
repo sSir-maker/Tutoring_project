@@ -33,13 +33,63 @@ def get_db():
     finally:
         db.close()
 
+#supprimer pour gerer l'inscription individuelle des tuteurs et des etudiants
 # 4. Route d'inscription (POST /register)
-@app.post("/register", response_model=schemas.UserOut)
-def register(user: schemas.UserCreate, db: Session = Depends(get_db)):
-    db_user = crud.get_user_by_email(db, user.email)
-    if db_user:
-        raise HTTPException(status_code=400, detail="Email déjà enregistré")
-    return crud.create_user(db, user)
+# @app.post("/register", response_model=schemas.UserOut)
+# def register(user: schemas.UserCreate, db: Session = Depends(get_db)):
+#     db_user = crud.get_user_by_email(db, user.email)
+#     if db_user:
+#         raise HTTPException(status_code=400, detail="Email déjà enregistré")
+#     return crud.create_user(db, user)
+
+class ProfileUpdate(BaseModel):
+    first_name: Optional[str] = None
+    last_name: Optional[str] = None
+
+@app.put("/me/profile", response_model=schemas.UserOut)
+def update_profile(
+    p: ProfileUpdate,
+    current_user: models.User = Depends(auth.get_current_user),
+    db: Session = Depends(get_db)
+):
+    if p.first_name is not None: current_user.first_name = p.first_name
+    if p.last_name is not None: current_user.last_name = p.last_name
+    db.commit(); db.refresh(current_user)
+    return current_user
+
+
+@app.post("/register/student", response_model=schemas.UserOut, status_code=201)
+def register_student(body: schemas.StudentRegister, db: Session = Depends(get_db)):
+    if crud.get_user_by_email(db, body.email):
+        raise HTTPException(status_code=400, detail="Email déjà utilisé")
+    uc = schemas.UserCreate(
+        email=body.email,
+        password=body.password,
+        is_tutor=False,
+        first_name=body.first_name,
+        last_name=body.last_name,
+    )
+    user = crud.create_user(db, uc)
+    return user
+
+
+@app.post("/register/tutor", response_model=schemas.UserOut, status_code=201)
+def register_tutor(body: schemas.TutorRegister, db: Session = Depends(get_db)):
+    if crud.get_user_by_email(db, body.email):
+        raise HTTPException(status_code=400, detail="Email déjà utilisé")
+    if not body.subjects:
+        raise HTTPException(status_code=422, detail="La liste des matières est obligatoire pour un tuteur.")
+    uc = schemas.UserCreate(
+        email=body.email,
+        password=body.password,
+        is_tutor=True,
+        subjects=body.subjects,
+        first_name=body.first_name,
+        last_name=body.last_name,
+    )
+    user = crud.create_user(db, uc)
+    return user
+
 
 # 5. Route de connexion (POST /login)
 @app.post("/login", response_model=schemas.Token)
@@ -136,6 +186,18 @@ def update_location(
     db: Session = Depends(get_db)
 ):
     return crud.update_user_location(db, current_user, location.latitude, location.longitude)
+
+#route de mise a jour de l'examen
+@app.put("/me/next-exam", response_model=schemas.UserOut)
+def set_next_exam(
+    body: schemas.NextExamUpdate,
+    current_user: models.User = Depends(auth.get_current_user),
+    db: Session = Depends(get_db)
+):
+    current_user.next_exam_subject = body.subject
+    current_user.next_exam_date = body.date
+    db.commit(); db.refresh(current_user)
+    return current_user
 
 #Gestion des disponibilites
 @app.post("/tutors/{tutor_id}/availabilities/", response_model=schemas.AvailabilityOut)
