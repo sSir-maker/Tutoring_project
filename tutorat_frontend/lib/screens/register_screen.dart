@@ -35,8 +35,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
       await _api.registerStudent(
         email: _emailController.text.trim(),
         password: _passwordController.text,
-        firstName: _firstNameController.text.trim().isEmpty ? null : _firstNameController.text.trim(),
-        lastName:  _lastNameController.text.trim().isEmpty  ? null : _lastNameController.text.trim(),
+        firstName: _firstNameController.text.trim(), //.isEmpty ? null : _firstNameController.text.trim(),
+        lastName:  _lastNameController.text.trim(), //.isEmpty  ? null : _lastNameController.text.trim(),
       );
       if (!mounted) return;
       Navigator.pop(context); // Retour à l’écran de login
@@ -63,6 +63,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 textCapitalization: TextCapitalization.words,
                 decoration: const InputDecoration(labelText: 'Prénom'),
                 autofillHints: const [AutofillHints.givenName],
+                validator: (v) => (v == null || v.trim().isEmpty) ? 'Prénom requis' : null,
                 // facultatif : pas de validator => champ optionnel
               ),
               const SizedBox(height: 12),
@@ -74,6 +75,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 textCapitalization: TextCapitalization.words,
                 decoration: const InputDecoration(labelText: 'Nom'),
                 autofillHints: const [AutofillHints.familyName],
+                validator: (v) => (v == null || v.trim().isEmpty) ? 'Nom requis' : null,
               ),
               const SizedBox(height: 12),
 

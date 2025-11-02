@@ -3,7 +3,13 @@
 <plist version="1.0">
 <dict>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>We use your location to find nearby tutors.</string>
+	<string>Nous avons besoin de votre localisation pour afficher les lieux d'étude proches.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>Nous avons besoin de votre localisation pour afficher les lieux d'étude proches.</string>
+
+	
+	<!--key>NSLocationWhenInUseUsageDescription</key>
+	<string>We use your location to find nearby tutors.</string-->
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>

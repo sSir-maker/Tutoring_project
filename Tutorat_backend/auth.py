@@ -1,47 +1,30 @@
- # Toute la logique d'authentification et de génération de tokens
-# auth.py
-
+# auth.py — Auth JWT unifiée (signature + 'sub' = user.id)
+import os
 from datetime import datetime, timedelta
-from jose import JWTError, jwt
-from google.oauth2 import id_token
-from google.auth.transport import requests as google_requests
+from typing import Optional
 
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from jose import JWTError, jwt
 from sqlalchemy.orm import Session
-from database import SessionLocal
-import crud, models
 
-# À changer pour un vrai secret en prod !
-SECRET_KEY = "une_cle_super_secrete"
-ALGORITHM = "HS256"
+# --- Chargement settings (robuste local/package) ---
+try:
+    from settings import JWT_SECRET, JWT_ALG
+except ModuleNotFoundError:
+    from Tutorat_backend.settings import JWT_SECRET, JWT_ALG  # pragma: no cover
+
+# Fallback env pour dev si non fournis par settings
+JWT_SECRET = os.getenv("JWT_SECRET", JWT_SECRET if "JWT_SECRET" in globals() else "dev_insecure_secret")
+JWT_ALG = os.getenv("JWT_ALG", JWT_ALG if "JWT_ALG" in globals() else "HS256")
+
+# --- Infra DB / modèles ---
+from database import SessionLocal
+from models import User
+
 ACCESS_TOKEN_EXPIRE_MINUTES = 60
 
-def create_access_token(data: dict, expires_delta: timedelta = None):
-    """Crée un token JWT pour l'utilisateur"""
-    to_encode = data.copy()
-    expire = datetime.utcnow() + (expires_delta or timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES))
-    to_encode.update({"exp": expire})
-    encoded_jwt = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
-    return encoded_jwt
-
-GOOGLE_CLIENT_ID = "TON_CLIENT_ID"  # Remplace par celui obtenu sur Google Cloud Console
-def verify_google_token(token: str):
-    """
-    Vérifie le token Google et retourne le payload s'il est valide, sinon None.
-    """
-    try:
-        idinfo = id_token.verify_oauth2_token(
-            token, google_requests.Request(), GOOGLE_CLIENT_ID
-        )
-        # idinfo contient 'sub', 'email', etc.
-        return idinfo
-    except Exception as e:
-        return None
-
-#protection
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="login")  # "login" est le endpoint d'auth
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="login")
 
 def get_db():
     db = SessionLocal()
@@ -50,24 +33,53 @@ def get_db():
     finally:
         db.close()
 
-def get_current_user(
-    token: str = Depends(oauth2_scheme),
-    db: Session = Depends(get_db)
-):
-    credentials_exception = HTTPException(
+
+def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -> str:
+    """
+    Signe un JWT avec JWT_SECRET/JWT_ALG.
+    ATTENTION: 'data' doit contenir 'sub' = str(user.id)
+    """
+    to_encode = data.copy()
+    expire = datetime.utcnow() + (expires_delta or timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES))
+    to_encode.update({"exp": expire})
+    encoded_jwt = jwt.encode(to_encode, JWT_SECRET, algorithm=JWT_ALG)
+    return encoded_jwt
+
+
+def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)) -> User:
+    credentials_exc = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Could not validate credentials",
         headers={"WWW-Authenticate": "Bearer"},
     )
     try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        email: str = payload.get("sub")
-        if email is None:
-            raise credentials_exception
+        payload = jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALG])
+        sub = payload.get("sub")
+        if sub is None:
+            raise credentials_exc
+        try:
+            user_id = int(sub)
+        except Exception:
+            raise credentials_exc
+        user = db.get(User, user_id)
+        if not user:
+            raise credentials_exc
+        return user
     except JWTError:
-        raise credentials_exception
+        raise credentials_exc
 
-    user = crud.get_user_by_email(db, email=email)
-    if user is None:
-        raise credentials_exception
-    return user
+
+# --- (optionnel) Google Sign-In vérification ---
+from google.oauth2 import id_token
+from google.auth.transport import requests as google_requests
+
+GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "CHANGE_ME")
+
+def verify_google_token(token: str):
+    try:
+        idinfo = id_token.verify_oauth2_token(
+            token, google_requests.Request(), GOOGLE_CLIENT_ID
+        )
+        return idinfo  # contient 'sub', 'email', etc.
+    except Exception:
+        return None

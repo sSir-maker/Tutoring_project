@@ -7,6 +7,7 @@ from typing import List, Optional, Any #gestion des matieres
 from datetime import datetime
 from datetime import time
 from datetime import date
+from typing import Literal
 
 
 #commentaire rajouter le 1er aout pour refaire la fonction matiere
@@ -39,11 +40,31 @@ class SubjectBase(BaseModel):
     name: str
 
 class SubjectCreate(SubjectBase):
-    pass
+    difficulty: int = 1
+    demand_window_minutes: int = 60
+    # difficulty: int = Field(default=3, ge=1, le=5)
+    # demand_window_minutes: int = Field(default=120, ge=15, le=360)
+    #pass mis en commentaire le 6 octobre
 
 class SubjectOut(SubjectBase):
     id: int
+    difficulty: int
+    demand_window_minutes: int
     model_config = ConfigDict(from_attributes=True)
+
+
+# Estimation prix
+class PriceEstimateOut(BaseModel):
+    subject_id: int
+    base_hourly_cents: int
+    surge_multiplier: float
+    mode_surcharge_pct: int
+    hourly_cents: int
+    estimated_total_cents: int
+    scarcity_index: float
+    supply_count: int
+    demand_count: int
+    currency: str = "cad"
 
 # ---------- Users ----------
 class UserBase(BaseModel):
@@ -54,16 +75,16 @@ class UserBase(BaseModel):
 class StudentRegister(BaseModel):
     email: EmailStr
     password: str
-    first_name: Optional[str] = None
-    last_name: Optional[str] = None
+    first_name: str
+    last_name: str
 
 # --- Inscription Tuteur (classique) ---
 class TutorRegister(BaseModel):
     email: EmailStr
     password: str
     subjects: List[int]                  # OBLIGATOIRE pour tuteur
-    first_name: Optional[str] = None
-    last_name: Optional[str] = None
+    first_name: str
+    last_name: str
 
 
 class UserCreate(UserBase):
@@ -89,9 +110,11 @@ class UserOut(UserBase):
     last_name: Optional[str] = None
     next_exam_subject: Optional[str] = None     # AJOUT
     next_exam_date: Optional[date] = None       # AJOUT
+    service_radius_km: Optional[float] = None   # <-- AJOUT
+    is_on_duty: Optional[bool] = None
    # class Config: orm_mode = True
 
-
+   
     # Pydantic v2 : autorise la validation depuis des attributs d'objets ORM
     model_config = ConfigDict(from_attributes=True)
 
@@ -159,6 +182,18 @@ class TutorSearchResultOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class TutorProfileOut(BaseModel):
+    id: int
+    first_name: Optional[str] = None
+    last_name: Optional[str] = None
+    email: EmailStr
+    bio: Optional[str] = None
+    hourly_rate_cents: Optional[int] = None
+    subjects: List[SubjectOut] = []
+    average_rating: Optional[float] = None
+    reviews_count: int = 0
+    model_config = ConfigDict(from_attributes=True)
+
 
 #Notation - Avis
 class ReviewCreate(BaseModel):
@@ -183,4 +218,61 @@ class NextExamUpdate(BaseModel):                 # AJOUT
     subject: str
     date: date
 
+# Matches de demandes pour tuteur
+
+class HelpRequestMatchOut(BaseModel):
+    request: HelpRequestOut
+    distance_km: Optional[float] = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+class AcceptHelpRequestIn(BaseModel):
+    help_request_id: int
+    availability_id: int
+    scheduled_for: datetime  # ISO 8601
+
+class BookingStatusUpdate(BaseModel):
+    action: Literal["confirm", "cancel", "complete"]
+
+class TutorSettingsUpdate(BaseModel):
+    service_radius_km: Optional[float] = None
+
+# --- Paiements (dev simplifié) ---
+class CreatePaymentIntentIn(BaseModel):
+    booking_id: int
+    amount_cents: Optional[int] = Field(default=None, ge=50)  # Stripe min ~50
+    currency: str = "cad"
+
+class CreatePaymentIntentOut(BaseModel):
+    payment_intent_id: str
+    status: str
+
+# --- Devices FCM ---
+class DeviceTokenIn(BaseModel):
+    token: str
+    platform: Optional[str] = None
+
+class DeviceTokenOut(BaseModel):
+    id: int
+    token: str
+    platform: Optional[str] = None
+    model_config = ConfigDict(from_attributes=True)
+
+
+#-- les disponibilites du tuteur
+class TimeInterval(BaseModel):
+    start_time: time
+    end_time: time
+
+class DayAvailabilityInput(BaseModel):
+    day_of_week: int                    # 0..6 (Lun..Dim)
+    intervals: List[TimeInterval]
+    is_online: Optional[bool] = True
+    is_in_person: Optional[bool] = True
+
+class WeeklyAvailabilityUpdate(BaseModel):
+    days: List[DayAvailabilityInput]
+
+class TutorStatusUpdate(BaseModel):
+    is_on_duty: bool
 

@@ -41,6 +41,11 @@ class User(Base):
     last_name  = Column(String, nullable=True)
     next_exam_subject = Column(String, nullable=True)  # "Algèbre" etc.
     next_exam_date = Column(Date, nullable=True)
+    service_radius_km = Column(Float, nullable=True, default=20.0)  # rayon préféré du tuteur
+    is_on_duty = Column(Boolean, default=False)   # <-- AJOUT : tuteur en service (style Uber)
+    bio = Column(Text, nullable=True)                 # <— AJOUT
+    hourly_rate_cents = Column(Integer, nullable=True)  # <— AJOUT
+
     
 
     subjects = relationship(
@@ -55,7 +60,8 @@ class Subject(Base):
     __tablename__ = "subjects"
     id = Column(Integer, primary_key=True, index=True)
     name = Column(String, unique=True, nullable=False)
-
+    difficulty = Column(Integer, nullable=False, server_default="1")  # 1 (facile) → 5 (très difficile)
+    demand_window_minutes = Column(Integer, nullable=False, server_default="60") # <— AJOUT
     # relation inverse avec User
     tutors = relationship(
         "User",
@@ -110,10 +116,23 @@ class Booking(Base):
     availability_id = Column(Integer, ForeignKey("availabilities.id"), nullable=False)
     scheduled_for = Column(DateTime, nullable=False)  # Date/heure de la séance réservée
     status = Column(String, default="pending")  # "pending", "confirmed", "completed", "cancelled"
+    booked_hourly_cents = Column(Integer, nullable=True)
+
+    payment_intent_id = Column(String, nullable=True)  # <— AJOUT
+    paid_at = Column(DateTime, nullable=True)          # <— AJOUT
+
+    # PRICING
+    currency = Column(String, default="cad")
+    quoted_price_cents = Column(Integer, nullable=True)   # estimation côté création
+    surge_multiplier = Column(Float, nullable=True)
+    final_price_cents = Column(Integer, nullable=True)    # peut = quoted au départ
+    tutor_payout_cents = Column(Integer, nullable=True)
+    platform_fee_cents = Column(Integer, nullable=True)
 
     student = relationship("User", foreign_keys=[student_id])
     tutor = relationship("User", foreign_keys=[tutor_id])
     availability = relationship("Availability")
+
 #Notation - Avis
 class Review(Base):
     __tablename__ = "reviews"
@@ -128,3 +147,11 @@ class Review(Base):
     booking = relationship("Booking")
     student = relationship("User", foreign_keys=[student_id])
     tutor = relationship("User", foreign_keys=[tutor_id])
+
+# Enregistrements de jetons FCM
+class DeviceToken(Base):
+    __tablename__ = "device_tokens"
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    token = Column(String, nullable=False, unique=True)
+    platform = Column(String, nullable=True)  # "ios" | "android" | "web"

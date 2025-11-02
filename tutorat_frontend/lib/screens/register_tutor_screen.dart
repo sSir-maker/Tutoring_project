@@ -58,8 +58,8 @@ class _RegisterTutorScreenState extends State<RegisterTutorScreen> {
         email: _emailController.text.trim(),
         password: _passwordController.text,
         subjects: selectedSubjectIds,
-        firstName: _firstNameController.text.trim().isEmpty ? null : _firstNameController.text.trim(),
-        lastName:  _lastNameController.text.trim().isEmpty  ? null : _lastNameController.text.trim(),
+        firstName: _firstNameController.text.trim(), //.isEmpty ? null : _firstNameController.text.trim(),
+        lastName:  _lastNameController.text.trim(), //.isEmpty  ? null : _lastNameController.text.trim(),
       );
       if (!mounted) return;
       Navigator.pop(context);
@@ -86,6 +86,7 @@ class _RegisterTutorScreenState extends State<RegisterTutorScreen> {
                 textCapitalization: TextCapitalization.words,
                 decoration: const InputDecoration(labelText: 'Prénom'),
                 autofillHints: const [AutofillHints.givenName],
+                validator: (v) => (v == null || v.trim().isEmpty) ? 'Prénom requis' : null,
               ),
               const SizedBox(height: 12),
 
@@ -96,6 +97,7 @@ class _RegisterTutorScreenState extends State<RegisterTutorScreen> {
                 textCapitalization: TextCapitalization.words,
                 decoration: const InputDecoration(labelText: 'Nom'),
                 autofillHints: const [AutofillHints.familyName],
+                validator: (v) => (v == null || v.trim().isEmpty) ? 'Nom requis' : null,
               ),
               const SizedBox(height: 12),
 

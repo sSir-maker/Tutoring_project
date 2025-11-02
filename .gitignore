@@ -1,0 +1,72 @@
+# --- Secrets ---
+.env
+.env.*
+*.env
+**/.env
+**/.env.*
+
+# --- macOS ---
+.DS_Store
+
+# --- Editors/IDE ---
+ .idea/
+ .vscode/
+ *.iml
+
+# --- Python (backend FastAPI) ---
+venv/
+.envrc
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.pytest_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+dist/
+build/
+*.egg-info/
+
+# --- Alembic (on garde les migrations !) ---
+# (ne PAS ignorer alembic/versions: tu DOIS les committer)
+# alembic/versions/*.py  <-- NE PAS activer
+
+# --- Flutter / Dart ---
+# (Lockfiles: pour les APPS -> commit pubspec.lock ; pour les PACKAGES -> aussi ok dans ton cas)
+**/build/
+**/.dart_tool/
+**/.packages
+**/.flutter-plugins
+**/.flutter-plugins-dependencies
+**/.metadata
+
+# --- Android ---
+**/android/.gradle/
+**/android/.idea/
+**/android/local.properties
+**/android/*.keystore
+**/android/*.jks
+
+# --- iOS ---
+**/ios/Pods/
+**/ios/Podfile.lock      # <- tu peux le committer si tu veux des builds 100% reproductibles; sinon ignore
+**/ios/.symlinks/
+**/ios/Flutter/Flutter.framework
+**/ios/Flutter/Flutter.podspec
+**/ios/Flutter/App.framework
+**/ios/Flutter/Generated.xcconfig
+**/ios/ServiceDefinitions.json
+
+
+# --- Databases (dev)
+*.db
+*.sqlite
+Tutorat_backend/tutorat.db
+
+# --- Python caches (si pas déjà ignorés globalement)
+**/__pycache__/
+*.pyc
+
+# --- Clés / secrets (si tu veux les garder hors repo)
+keys/
