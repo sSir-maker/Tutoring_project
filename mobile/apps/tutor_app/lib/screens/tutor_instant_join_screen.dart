@@ -3,21 +3,19 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:web_socket_channel/io.dart';
 import 'package:web_socket_channel/status.dart' as ws_status;
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
-import 'package:tutorat_core/tutorat_core.dart'; // ApiService, HelpRequestMatch, baseUrl
-
+import 'package:tutorat_core/services/api_service.dart';
+import 'package:tutorat_core/utils/constants.dart'; // baseUrl
 import '../widgets/instant_session_dialog.dart';
+import 'package:tutorat_core/models/help_request_match.dart';
 
-// ------------------------------------------------------------
-// Ecran "Auto-join" pour les tuteurs
-// ------------------------------------------------------------
+
 class TutorInstantJoinScreen extends StatefulWidget {
-  /// Optionnel: si tu veux forcer un helpRequestId précis (par ex. depuis une notif)
+  /// Si défini (ex. via FCM), on rejoint directement cette demande
   final String? forcedHelpRequestId;
-
   const TutorInstantJoinScreen({super.key, this.forcedHelpRequestId});
 
   @override
@@ -31,7 +29,7 @@ class _TutorInstantJoinScreenState extends State<TutorInstantJoinScreen> {
   bool _loading = true;
   String? _error;
 
-  // Meilleure demande trouvée
+  // La "meilleure" demande instantanée sélectionnée
   HelpRequestMatch? _best;
 
   @override
@@ -41,27 +39,22 @@ class _TutorInstantJoinScreenState extends State<TutorInstantJoinScreen> {
   }
 
   Future<void> _bootstrap() async {
-    if (widget.forcedHelpRequestId != null) {
-      // On a un ID reçu (ex. via FCM) => on ouvre directement
-      _loading = false;
-      setState(() {});
-      _openDialogFor(widget.forcedHelpRequestId!);
+    // Cas FCM: ouvrir directement la demande ciblée (sans passer par la liste)
+    if (widget.forcedHelpRequestId != null && widget.forcedHelpRequestId!.isNotEmpty) {
+      setState(() => _loading = false);
+      await _acceptAndOpen(widget.forcedHelpRequestId!);
       return;
     }
     await _pickBestAndOpen();
   }
 
-  // ------------------------------------------------------------
-  // Sélection de la meilleure demande
-  // ------------------------------------------------------------
+  /// Récupère les matches et choisit la meilleure demande **instantanée**,
+  /// puis l’accepte et ouvre la messagerie.
   Future<void> _pickBestAndOpen() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-      _best = null;
-    });
+    setState(() { _loading = true; _error = null; _best = null; });
 
     try {
+      // On récupère les demandes compatibles (l’API renvoie un mix possible).
       final matches = await _api.getTutorMatches(
         sortBy: 'distance',
         order: 'asc',
@@ -69,73 +62,85 @@ class _TutorInstantJoinScreenState extends State<TutorInstantJoinScreen> {
         pageSize: 20,
       );
 
-      if (matches.isEmpty) {
+      // Filtrer côté client pour garder uniquement l’Aide Express
+      final instant = matches.where((m) => (m.request.isInstant == true)).toList();
+
+      if (instant.isEmpty) {
         setState(() {
           _loading = false;
-          _error = "Aucune demande proche pour l'instant.";
+          _error = "Aucune demande instantanée à proximité pour l’instant.";
         });
         return;
       }
 
-      final best = matches.first;
+      final best = instant.first;
+      setState(() { _best = best; _loading = false; });
 
-      setState(() {
-        _best = best;
-        _loading = false;
-      });
-
-      // Ouvrir immédiatement la session
-      _openDialogFor(best.request.id.toString());
+      // 👉 On ACCEPTE avant d'ouvrir la session (pas d’écran de disponibilités)
+      await _acceptAndOpen(best.request.id.toString());
     } catch (e) {
       setState(() {
-        _error = e.toString();
         _loading = false;
+        _error = e.toString();
       });
     }
   }
 
-  // ------------------------------------------------------------
-  // Connexion WS "fantôme" pour émettre tutor_joined dès l’arrivée
-  // (le vrai chat/RTC est géré par le dialog)
-  // ------------------------------------------------------------
+  /// Accepte côté backend, ping WS “tutor_joined” pour lever l’attente chez l’étudiant,
+  /// puis ouvre le dialog de messagerie (même room WS).
+  Future<void> _acceptAndOpen(String helpRequestId) async {
+    // 1) Acceptation côté backend (gère 409 si déjà pris)
+    try {
+      await _api.acceptInstantHelpRequest(int.parse(helpRequestId));
+    } catch (e) {
+      // Si déjà acceptée par un autre tuteur on peut informer et arrêter ici,
+      // ou tenter quand même d’ouvrir la session si ton backend permet les observateurs.
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text("Acceptation: $e")),
+        );
+      }
+    }
+
+    // 2) Ping WebSocket pour réveiller l’étudiant immédiatement
+    unawaited(_emitTutorJoinedOnce(helpRequestId));
+
+    // 3) Ouvrir la messagerie instantanée (WS/chat/RTC gérés par le dialog)
+    await _openDialogFor(helpRequestId);
+  }
+
+  // Émet un "tutor_joined" rapide sur la room WS correspondante
   Future<void> _emitTutorJoinedOnce(String helpRequestId) async {
     try {
       final jwt = await _storage.read(key: 'access_token');
       if (jwt == null || jwt.isEmpty) return;
 
-      final url = _wsUrl(helpRequestId, jwt);
-      final channel = IOWebSocketChannel.connect(Uri.parse(url));
+      final uri = _buildWsUri(helpRequestId, jwt);
+      final ch = IOWebSocketChannel.connect(uri);
 
-      channel.sink.add(json.encode({"type": "join", "role": "tutor"}));
-      channel.sink.add(json.encode({"type": "tutor_joined"}));
+      ch.sink.add(json.encode({"type": "join", "role": "tutor"}));
+      ch.sink.add(json.encode({"type": "tutor_joined"}));
 
-      await Future.delayed(const Duration(milliseconds: 200));
-      await channel.sink.close(ws_status.normalClosure);
+      await Future.delayed(const Duration(milliseconds: 150));
+      await ch.sink.close(ws_status.normalClosure);
     } catch (_) {
-      // ignore; le dialog prendra le relais
+      // silencieux: le dialog prendra le relais
     }
   }
 
-  String _wsUrl(String helpRequestId, String jwt) {
-    final uri = Uri.parse(baseUrl);
-    final scheme = uri.scheme == 'https' ? 'wss' : 'ws';
-  return Uri(
-    scheme: scheme,
-    host: uri.host,
-    port: (uri.hasPort && uri.port != 0) ? uri.port : null,
-    // ÉTAIT: '/ws/instant/$helpRequestId'
-    // DOIT ÊTRE:
-    path: '/ws/instant-help/$helpRequestId',
-    queryParameters: {'token': jwt},
-  ).toString();
-}
+  Uri _buildWsUri(String helpRequestId, String jwt) {
+    final httpUri = Uri.parse(baseUrl); // ex: http://10.0.2.2:8000
+    final scheme = httpUri.scheme == 'https' ? 'wss' : 'ws';
+    return Uri(
+      scheme: scheme,
+      host: httpUri.host,
+      port: httpUri.hasPort ? httpUri.port : (httpUri.scheme == 'https' ? 443 : 80),
+      path: '/ws/instant-help/$helpRequestId',
+      queryParameters: {'token': jwt},
+    );
+  }
 
-  // ------------------------------------------------------------
-  // Ouvrir le dialog de session instantanée
-  // ------------------------------------------------------------
   Future<void> _openDialogFor(String helpRequestId) async {
-    unawaited(_emitTutorJoinedOnce(helpRequestId));
-
     if (!mounted) return;
 
     final title = _best != null
@@ -143,7 +148,7 @@ class _TutorInstantJoinScreenState extends State<TutorInstantJoinScreen> {
         : 'Aide instantanée';
     final subtitle = _best != null
         ? (_best!.distanceKm != null
-            ? 'À ~${_best!.distanceKm!.toStringAsFixed(1)} km — ${_best!.request.mode ?? "mode ?"}'
+            ? 'À ~${_best!.distanceKm!.toStringAsFixed(1)} km • ${_best!.request.mode ?? "mode ?"}'
             : (_best!.request.mode ?? ''))
         : 'Connexion en cours…';
 
@@ -154,21 +159,17 @@ class _TutorInstantJoinScreenState extends State<TutorInstantJoinScreen> {
         title: title,
         subtitle: subtitle,
         helpRequestId: helpRequestId,
+        isTutor: true,                  // ✅ côté tuteur
+        showSimulateJoinButton: false,  // ✅ pas de bouton test côté tuteur
       ),
     );
 
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Session terminée')),
-      );
-      // Optionnel: relancer la recherche automatique
-      // await _pickBestAndOpen();
-    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Session terminée')),
+    );
   }
 
-  // ------------------------------------------------------------
-  // UI
-  // ------------------------------------------------------------
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -177,17 +178,16 @@ class _TutorInstantJoinScreenState extends State<TutorInstantJoinScreen> {
       floatingActionButton: (_loading || _best == null)
           ? null
           : FloatingActionButton.extended(
-              onPressed: () => _openDialogFor(_best!.request.id.toString()),
+              onPressed: () => _acceptAndOpen(_best!.request.id.toString()),
               icon: const Icon(Icons.play_arrow),
-              label: const Text('Rejoindre'),
+              label: const Text('Accepter'),
             ),
     );
   }
 
   Widget _buildBody() {
-    if (_loading) {
-      return const Center(child: CircularProgressIndicator());
-    }
+    if (_loading) return const Center(child: CircularProgressIndicator());
+
     if (_error != null) {
       return Center(
         child: Padding(
@@ -207,6 +207,7 @@ class _TutorInstantJoinScreenState extends State<TutorInstantJoinScreen> {
         ),
       );
     }
+
     if (_best == null) {
       return Center(
         child: Padding(
@@ -241,15 +242,15 @@ class _TutorInstantJoinScreenState extends State<TutorInstantJoinScreen> {
             title: Text(r.objective ?? 'Aide instantanée'),
             subtitle: Text('Sujet #${r.subjectId} • $dist • ${r.mode ?? "mode ?"}'),
             trailing: FilledButton(
-              onPressed: () => _openDialogFor(r.id.toString()),
-              child: const Text('Rejoindre'),
+              onPressed: () => _acceptAndOpen(r.id.toString()),
+              child: const Text('Accepter'),
             ),
           ),
         ),
         const SizedBox(height: 12),
         const Text(
-          'Astuce : laissez ce screen ouvert “En service”. A chaque nouvelle demande, '
-          'vous pouvez re-cliquer “Rejoindre” pour vous connecter instantanément.',
+          'Astuce : laissez cet écran ouvert “En service”. '
+          'À chaque nouvelle demande, appuyez sur “Accepter” pour vous connecter instantanément.',
         ),
       ],
     );

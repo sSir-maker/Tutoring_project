@@ -1,105 +1,142 @@
-# Définit les tables de la base de données (structure des données)
 # models.py
+# Définit les tables de la base de données (structure des données)
 
-from sqlalchemy import Column, Integer, String, Boolean
-#from database import Base
-#gestion des matieres
-from sqlalchemy import Table, ForeignKey
-from sqlalchemy.orm import relationship
-#Demande d'aide de l'etudiant-geolocalisation
-from sqlalchemy import DateTime, Float, ForeignKey
 from datetime import datetime
-from sqlalchemy import Time, Date
-from sqlalchemy import Text
-from sqlalchemy.ext.declarative import declarative_base
 
+from sqlalchemy import (
+    Column, Integer, String, Boolean, Float, DateTime, Date, Time, Text,
+    Table, ForeignKey, case
+)
+from sqlalchemy.ext.declarative import declarative_base
+from sqlalchemy.ext.hybrid import hybrid_property
+from sqlalchemy.orm import relationship
+from sqlalchemy import func  # pour lower/replace dans les expressions SQL
 
 Base = declarative_base()
-#debut gestion matiere
-# Table d'association tuteur-matière (many-to-many)
+
+# ------------------------------------------------------------
+# Table d'association tuteur <-> matière (many-to-many)
+# ------------------------------------------------------------
 tutor_subject_association = Table(
     'tutor_subject',
     Base.metadata,
     Column('tutor_id', Integer, ForeignKey('users.id')),
-    Column('subject_id', Integer, ForeignKey('subjects.id'))
+    Column('subject_id', Integer, ForeignKey('subjects.id')),
 )
 
-
+# ------------------------------------------------------------
+# Users
+# ------------------------------------------------------------
 class User(Base):
-    __tablename__ = "users"   # Le nom de la table dans la BDD
+    __tablename__ = "users"
     __table_args__ = {'extend_existing': True}
 
     id = Column(Integer, primary_key=True, index=True)
     email = Column(String, unique=True, index=True, nullable=False)
-    hashed_password = Column(String, nullable=True) # mot de passe crypte. Peut être NULL si compte Google only
-    is_active = Column(Boolean, default=True) # si le compte est actif
-    is_tutor = Column(Boolean, default=False)  # True = tuteur, False = étudiant
-    google_id = Column(String, unique=True, nullable=True)  # Pour identifier l’utilisateur Google
+    hashed_password = Column(String, nullable=True)
+    is_active = Column(Boolean, default=True)
+    is_tutor = Column(Boolean, default=False)
+
+    # OAuth / profil
+    google_id = Column(String, unique=True, nullable=True)
+    first_name = Column(String, nullable=True)
+    last_name  = Column(String, nullable=True)
+    bio = Column(Text, nullable=True)
+
+    # Localisation & préférences tuteur
     latitude = Column(Float, nullable=True)
     longitude = Column(Float, nullable=True)
-    first_name = Column(String, nullable=True)   # <— nouveau
-    last_name  = Column(String, nullable=True)
-    next_exam_subject = Column(String, nullable=True)  # "Algèbre" etc.
+    service_radius_km = Column(Float, nullable=True, default=20.0)
+    is_on_duty = Column(Boolean, default=False)
+
+    # Tarification
+    hourly_rate_cents = Column(Integer, nullable=True)
+
+    # Examens (facultatif côté étudiant)
+    next_exam_subject = Column(String, nullable=True)
     next_exam_date = Column(Date, nullable=True)
-    service_radius_km = Column(Float, nullable=True, default=20.0)  # rayon préféré du tuteur
-    is_on_duty = Column(Boolean, default=False)   # <-- AJOUT : tuteur en service (style Uber)
-    bio = Column(Text, nullable=True)                 # <— AJOUT
-    hourly_rate_cents = Column(Integer, nullable=True)  # <— AJOUT
 
-    
-
+    # Matières enseignées (many-to-many)
     subjects = relationship(
         "Subject",
         secondary=tutor_subject_association,
-        back_populates="tutors"
+        back_populates="tutors",
     )
-#fin gestion authentification
 
-
+# ------------------------------------------------------------
+# Subjects
+# ------------------------------------------------------------
 class Subject(Base):
     __tablename__ = "subjects"
+
     id = Column(Integer, primary_key=True, index=True)
     name = Column(String, unique=True, nullable=False)
-    difficulty = Column(Integer, nullable=False, server_default="1")  # 1 (facile) → 5 (très difficile)
-    demand_window_minutes = Column(Integer, nullable=False, server_default="60") # <— AJOUT
-    # relation inverse avec User
+    difficulty = Column(Integer, nullable=False, server_default="1")
+    demand_window_minutes = Column(Integer, nullable=False, server_default="60")
+
     tutors = relationship(
         "User",
         secondary=tutor_subject_association,
-        back_populates="subjects"
+        back_populates="subjects",
     )
 
-    # Ajout de la relation vers les matières enseignées
-    #subjects = relationship(
-    #    "Subject",
-   #     secondary=tutor_subject_association,
-   #     back_populates="tutors"
-    #)
-#Demande d'aide de l'etudiant-geolocalisation
+# ------------------------------------------------------------
+# Help Requests (demandes d'aide)
+# ------------------------------------------------------------
+INSTANT_OBJECTIVES = {
+    'Aide express', 'Entraide', 'instant', 'aide_express', 'entraide'
+}
+
 class HelpRequest(Base):
     __tablename__ = "help_requests"
+
     id = Column(Integer, primary_key=True, index=True)
     student_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     subject_id = Column(Integer, ForeignKey("subjects.id"), nullable=False)
     description = Column(String, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
+
     latitude = Column(Float, nullable=True)
     longitude = Column(Float, nullable=True)
-    objective = Column(String, nullable=True)     # ex: "Comprendre un concept"
-    duration_min = Column(Integer, nullable=True) # 5/15/30/60
-    budget_cents = Column(Integer, nullable=True) # ex: 1500 = 15.00 $
-    mode = Column(String, nullable=True) # "online"|"in_person"|"hybrid"
-    
-    # Relations
+    objective = Column(String, nullable=True)
+    duration_min = Column(Integer, nullable=True)
+    budget_cents = Column(Integer, nullable=True)
+    mode = Column(String, nullable=True)
+
+    # ✅ colonnes instantané (réelles, assignables)
+    is_instant = Column(Boolean, default=False, nullable=False)
+    status = Column(String, default="searching", nullable=False)  # "searching"|"accepted"|...
+    accepted_tutor_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    accepted_at = Column(DateTime, nullable=True)
+
     student = relationship("User", foreign_keys=[student_id])
     subject = relationship("Subject")
+    accepted_tutor = relationship("User", foreign_keys=[accepted_tutor_id])
 
-#Gestion des disponibilites
+    # --- Propriété calculée parallèle (ne masque pas la colonne) ---
+    @hybrid_property
+    def is_instant_calc(self) -> bool:
+        obj = (self.objective or "").strip().lower().replace('_', ' ')
+        return obj in {'aide express', 'entraide', 'instant'}
+
+    @is_instant_calc.expression
+    def is_instant_calc(cls):
+        # SQL: normalise en lower + remplace '_' par ' ' puis teste l'appartenance
+        norm = func.replace(func.lower(cls.objective), '_', ' ')
+        return case(
+            (norm.in_(('aide express', 'entraide', 'instant')), True),
+            else_=False,
+        )
+
+# ------------------------------------------------------------
+# Disponibilités tuteur (planning)
+# ------------------------------------------------------------
 class Availability(Base):
     __tablename__ = "availabilities"
+
     id = Column(Integer, primary_key=True, index=True)
     tutor_id = Column(Integer, ForeignKey("users.id"), nullable=False)
-    day_of_week = Column(Integer, nullable=False)  # 0 = Lundi, 6 = Dimanche
+    day_of_week = Column(Integer, nullable=False)  # 0 = Lundi ... 6 = Dimanche
     start_time = Column(Time, nullable=False)
     end_time = Column(Time, nullable=False)
     is_online = Column(Boolean, default=True)
@@ -107,25 +144,30 @@ class Availability(Base):
 
     tutor = relationship("User", backref="availabilities")
 
-#Reservation par l'etudiant
+# ------------------------------------------------------------
+# Bookings (réservations)
+# ------------------------------------------------------------
 class Booking(Base):
     __tablename__ = "bookings"
+
     id = Column(Integer, primary_key=True, index=True)
     student_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     tutor_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     availability_id = Column(Integer, ForeignKey("availabilities.id"), nullable=False)
-    scheduled_for = Column(DateTime, nullable=False)  # Date/heure de la séance réservée
-    status = Column(String, default="pending")  # "pending", "confirmed", "completed", "cancelled"
+
+    scheduled_for = Column(DateTime, nullable=False)
+    status = Column(String, default="pending")
     booked_hourly_cents = Column(Integer, nullable=True)
 
-    payment_intent_id = Column(String, nullable=True)  # <— AJOUT
-    paid_at = Column(DateTime, nullable=True)          # <— AJOUT
+    # Paiement
+    payment_intent_id = Column(String, nullable=True)
+    paid_at = Column(DateTime, nullable=True)
 
-    # PRICING
+    # Pricing
     currency = Column(String, default="cad")
-    quoted_price_cents = Column(Integer, nullable=True)   # estimation côté création
+    quoted_price_cents = Column(Integer, nullable=True)
     surge_multiplier = Column(Float, nullable=True)
-    final_price_cents = Column(Integer, nullable=True)    # peut = quoted au départ
+    final_price_cents = Column(Integer, nullable=True)
     tutor_payout_cents = Column(Integer, nullable=True)
     platform_fee_cents = Column(Integer, nullable=True)
 
@@ -133,14 +175,17 @@ class Booking(Base):
     tutor = relationship("User", foreign_keys=[tutor_id])
     availability = relationship("Availability")
 
-#Notation - Avis
+# ------------------------------------------------------------
+# Reviews (notes/avis)
+# ------------------------------------------------------------
 class Review(Base):
     __tablename__ = "reviews"
+
     id = Column(Integer, primary_key=True, index=True)
     booking_id = Column(Integer, ForeignKey("bookings.id"), nullable=False)
     student_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     tutor_id = Column(Integer, ForeignKey("users.id"), nullable=False)
-    rating = Column(Integer, nullable=False)  # Note sur 5, par exemple
+    rating = Column(Integer, nullable=False)  # 1..5
     comment = Column(Text, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
 
@@ -148,9 +193,12 @@ class Review(Base):
     student = relationship("User", foreign_keys=[student_id])
     tutor = relationship("User", foreign_keys=[tutor_id])
 
-# Enregistrements de jetons FCM
+# ------------------------------------------------------------
+# Device tokens (FCM)
+# ------------------------------------------------------------
 class DeviceToken(Base):
     __tablename__ = "device_tokens"
+
     id = Column(Integer, primary_key=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     token = Column(String, nullable=False, unique=True)

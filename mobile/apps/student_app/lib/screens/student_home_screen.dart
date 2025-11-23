@@ -131,53 +131,79 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
     await _loadAll();
   }
 
-  // ----------------- Intentions rapides -----------------
+  // ----------------- Demandes express -----------------
   Future<void> _openIntent(String preset) async {
-    final result = await showIntentSheet(
-      context: context,
-      subjects: _subjects,
-      presetObjective: preset,
-    );
-    if (result == null) return;
+  final result = await showIntentSheet(
+    context: context,
+    subjects: _subjects,
+    presetObjective: preset,
+  );
+  if (result == null) return;
 
-    double? lat, lng;
-    if (result.mode != 'online') {
-      final pos = await _ensureLocationIfNeeded();
-      if (pos != null) { lat = pos.latitude; lng = pos.longitude; }
-    }
+  double? lat, lng;
+  if (result.mode != 'online') {
+    final pos = await _ensureLocationIfNeeded();
+    if (pos != null) { lat = pos.latitude; lng = pos.longitude; }
+  }
 
-    try {
-      // IMPORTANT : createHelpRequest doit renvoyer { id, ... }
-      final created = await _api.createHelpRequest(
+  try {
+    // 👉 Cas 1 : Aide express = création d’une "instant help request"
+    if (result.objective == 'Aide express') {
+      final instantId = await _api.createInstantHelpRequest(
         subjectId: result.subject.id,
-        objective: result.objective,
-        durationMin: result.durationMin,
-        budgetCents: result.budgetCents,
-        mode: result.mode,
-        latitude: lat,
-        longitude: lng,
-        description: 'Demande rapide depuis Accueil',
+        mode: result.mode,     // 'online' ou autre
+        note: 'Demande rapide depuis Accueil',
+        lat: lat,
+        lng: lng,
       );
 
-      final helpRequestId = (created['id'] as int).toString();
-
       if (!mounted) return;
-      // Messagerie instantanée
-      showModalBottomSheet(
+      await showModalBottomSheet(
         context: context,
         isScrollControlled: true,
         builder: (_) => InstantSessionDialog(
-          title: '${result.objective} — ${result.subject.name}',
+          title: 'Aide express — ${result.subject.name}',
           subtitle: 'En attente d’un tuteur…',
-          helpRequestId: helpRequestId,     // <<< requis
-          showSimulateJoinButton: true,     // à désactiver en prod
+          helpRequestId: instantId.toString(), // même ID pour étudiant/tuteur
+          showSimulateJoinButton: false,       // ✅ vrai flux (plus de simulation)
         ),
       );
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Erreur: $e')));
+      return;
     }
+
+    // 👉 Cas 2 : autres objectifs (ex: Entraide, Préparer un examen)
+    // (tu gardes ton flux historique createHelpRequest)
+    final created = await _api.createHelpRequest(
+      subjectId: result.subject.id,
+      objective: result.objective,
+      durationMin: result.durationMin,
+      budgetCents: result.budgetCents,
+      mode: result.mode,
+      latitude: lat,
+      longitude: lng,
+      description: 'Demande rapide depuis Accueil',
+    );
+
+    final helpRequestId = (created['id'] as int).toString();
+
+    if (!mounted) return;
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => InstantSessionDialog(
+        title: '${result.objective} — ${result.subject.name}',
+        subtitle: 'En attente d’un tuteur…',
+        helpRequestId: helpRequestId,
+        showSimulateJoinButton: false, // tu peux laisser false ici aussi
+      ),
+    );
+  } catch (e) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Impossible de demarrer: $e')),
+    );
   }
+}
 
   Future<Position?> _ensureLocationIfNeeded() async {
     LocationPermission perm = await Geolocator.checkPermission();

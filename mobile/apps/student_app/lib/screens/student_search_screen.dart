@@ -118,31 +118,45 @@ class _StudentSearchScreenState extends State<StudentSearchScreen> {
       if (pos != null) { lat = pos.latitude; lng = pos.longitude; }
     }
 
-    // 3) Crée la HelpRequest côté backend et récupère l'ID
     try {
-      final created = await _api.createHelpRequest(
-        subjectId: result.subject.id,
-        objective: result.objective,       // ex. "Aide express"
-        durationMin: result.durationMin,   // ex. 15/30
-        budgetCents: result.budgetCents,   // optionnel
-        mode: result.mode,                 // online / in_person / hybrid
-        latitude: lat,
-        longitude: lng,
-        description: 'Demande rapide depuis Recherche',
-      );
+      String helpRequestId;
 
-      final helpRequestId = (created['id'] as int).toString();
+      if (preset == 'Aide express') {
+        // ✅ EXPRESS: on CRÉE d’abord la demande instantanée côté backend
+        final id = await _api.createInstantHelpRequest(
+          subjectId: result.subject.id,
+          mode: result.mode,                // 'online' | 'in_person' | 'hybrid'
+          note: result.objective,           // petite note/description
+          lat: lat,
+          lng: lng,
+        );
+        helpRequestId = id.toString();
+      } else {
+        // 🟡 ENTRAIDE (on gardera un flux dédié plus tard) : conserve la création standard
+        final created = await _api.createHelpRequest(
+          subjectId: result.subject.id,
+          objective: result.objective,
+          durationMin: result.durationMin,
+          budgetCents: result.budgetCents,
+          mode: result.mode,
+          latitude: lat,
+          longitude: lng,
+          description: 'Demande rapide depuis Recherche',
+        );
+        helpRequestId = (created['id'] as int).toString();
+      }
 
       if (!mounted) return;
-      // 4) Ouvre la messagerie instantanée (dialog)
+
+      // 3) Ouvre la messagerie instantanée (dialog) avec l’ID créé
       showModalBottomSheet(
         context: context,
         isScrollControlled: true,
         builder: (_) => InstantSessionDialog(
           title: '${result.objective} — ${result.subject.name}',
           subtitle: 'En attente d’un tuteur…',
-          helpRequestId: helpRequestId,   // <<< requis
-          showSimulateJoinButton: true,   // à désactiver en prod
+          helpRequestId: helpRequestId,     // <<< requis
+          showSimulateJoinButton: false,    // désactivé en prod
           onCallAudio: () {
             // TODO: intégrer l’audio call
           },

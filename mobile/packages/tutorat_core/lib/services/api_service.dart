@@ -276,13 +276,25 @@ class ApiService {
 
   // ---------- HELP REQUESTS ----------
   Future<List<Map<String, dynamic>>> listHelpRequests({int? subjectId}) async {
-    final uri = subjectId==null
-      ? Uri.parse('$baseUrl/help-requests/')
-      : Uri.parse('$baseUrl/help-requests/?subject_id=$subjectId');
+    final uri = (subjectId == null)
+        ? Uri.parse('$baseUrl/help-requests/')
+        : Uri.parse('$baseUrl/help-requests/?subject_id=$subjectId');
     final res = await http.get(uri, headers: await _authHeaders());
     if (res.statusCode != 200) throw Exception('Erreur chargement demandes');
     final List data = json.decode(res.body);
     return data.cast<Map<String, dynamic>>();
+  }
+
+  /// ✅ AJOUT : récupérer une demande par id (utile pour savoir si c’est instantané)
+  Future<Map<String, dynamic>> getHelpRequest(int id) async {
+    final res = await http.get(
+      Uri.parse('$baseUrl/help-requests/$id'),
+      headers: await _authHeaders(),
+    );
+    if (res.statusCode != 200) {
+      throw Exception('Erreur getHelpRequest (${res.statusCode}) : ${res.body}');
+    }
+    return json.decode(res.body) as Map<String, dynamic>;
   }
 
   Future<Map<String, dynamic>> createHelpRequest({
@@ -311,11 +323,64 @@ class ApiService {
       body: json.encode(body),
     );
     if (res.statusCode != 200 && res.statusCode != 201) {
-      throw Exception('Erreur création demande d’aide');
+      throw Exception('Erreur création demande d’aide (${res.statusCode}) : ${res.body}');
     }
     return json.decode(res.body) as Map<String, dynamic>;
   }
 
+  
+  // --- Aide Express ---
+// --- Aide Express ---
+Future<int> createInstantHelpRequest({
+  required int subjectId,
+  String mode = 'online',
+  String note = '',
+  double? lat,
+  double? lng,
+  String objective = 'Aide express',
+  int? durationMin,          // ex: 15/30 (optionnel)
+  int? budgetCents,          // optionnel
+}) async {
+  final headers = await _authHeaders(jsonContent: true);
+  final body = <String, dynamic>{
+    'subject_id': subjectId,
+    'mode': mode,
+    'objective': objective,           // côté backend: facultatif
+    if (durationMin != null) 'duration_min': durationMin,
+    if (budgetCents != null) 'budget_cents': budgetCents,
+
+    // 🔴 IMPORTANT: on envoie les NOMS DE COLONNES RÉELS
+    if (note.isNotEmpty) 'description': note,
+    if (lat != null) 'latitude': lat,
+    if (lng != null) 'longitude': lng,
+  };
+
+  final res = await http.post(
+    Uri.parse('$baseUrl/instant/help-requests'),
+    headers: headers,                       // => inclut Authorization + Content-Type: application/json
+    body: json.encode(body),                // => JSON (évite le 422)
+  );
+
+  if (res.statusCode != 200 && res.statusCode != 201) {
+    throw Exception('createInstantHelpRequest: ${res.statusCode} ${res.body}');
+  }
+  final Map<String, dynamic> jsonBody = json.decode(res.body);
+  return jsonBody['id'] as int;
+}
+
+
+Future<void> acceptInstantHelpRequest(int helpRequestId) async {
+  final jwt = await storage.read(key: 'access_token');
+  if (jwt == null || jwt.isEmpty) throw Exception('Non connecté');
+  final res = await http.post(
+    Uri.parse('$baseUrl/instant/help-requests/$helpRequestId/accept'),
+    headers: {'Authorization': 'Bearer $jwt'},
+  );
+  if (res.statusCode != 200) {
+    throw Exception('Demande instantanee acceptInstantHelpRequest: ${res.statusCode} ${res.body}');
+  }
+} 
+  
   // ---------- SEARCH (étudiant) ----------
   Future<List<TutorSearchResult>> advancedSearchTutors({
     required int subjectId,
@@ -328,7 +393,6 @@ class ApiService {
     bool onDutyOnly = true,
   }) async {
     final desiredDayOfWeek = (date.weekday + 6) % 7;
-
     String fmt(TimeOfDay t) => '${t.hour.toString().padLeft(2,'0')}:${t.minute.toString().padLeft(2,'0')}:00';
 
     final qp = <String, String>{
@@ -348,7 +412,7 @@ class ApiService {
     final uri = Uri.parse('$baseUrl/tutors/advanced-search').replace(queryParameters: qp);
     final response = await http.get(uri, headers: await _authHeaders());
     if (response.statusCode != 200) {
-      throw Exception('Erreur recherche tuteurs (${response.statusCode})');
+      throw Exception('Erreur recherche tuteurs (${response.statusCode}) : ${response.body}');
     }
     final List data = json.decode(response.body);
     return data.map((e) => TutorSearchResult.fromJson(e)).toList();
@@ -456,6 +520,7 @@ class ApiService {
   }
 
   // ---------- INSTANT (manual capture) ----------
+  /// Démarre une séance instantanée (retourne typiquement { booking_id, client_secret })
   Future<Map<String, dynamic>> instantStart({
     required int helpRequestId,
     required int tutorId,
@@ -464,18 +529,22 @@ class ApiService {
     final res = await http.post(
       Uri.parse('$baseUrl/payments/instant-start'),
       headers: await _authHeaders(jsonContent: true),
-      body: json.encode({'help_request_id': helpRequestId, 'tutor_id': tutorId, 'currency': currency}),
+      body: json.encode({
+        'help_request_id': helpRequestId,
+        'tutor_id': tutorId,
+        'currency': currency,
+      }),
     );
-    if (res.statusCode != 200) {
+    if (res.statusCode != 200 && res.statusCode != 201) {
       throw Exception('instant-start: ${res.statusCode} ${res.body}');
     }
     return json.decode(res.body) as Map<String, dynamic>;
   }
 
+  /// Termine et capture la séance instantanée
   Future<Map<String, dynamic>> instantComplete({
     required int bookingId,
     required int durationSeconds,
-    //String currency = 'cad',
   }) async {
     final res = await http.post(
       Uri.parse('$baseUrl/payments/instant-complete'),
@@ -491,9 +560,10 @@ class ApiService {
   // ---------- UPLOAD (images chat) ----------
   Future<String> uploadChatImage(File file) async {
     final uri = Uri.parse('$baseUrl/upload');
+    const field = 'file';
     final req = http.MultipartRequest('POST', uri);
     req.headers.addAll(await _authHeaders());
-    req.files.add(await http.MultipartFile.fromPath('file', file.path));
+    req.files.add(await http.MultipartFile.fromPath(field, file.path));
     final streamed = await req.send();
     final res = await http.Response.fromStream(streamed);
     if (res.statusCode != 200) {
@@ -516,7 +586,7 @@ class ApiService {
       body: json.encode({'token': token, 'platform': platform}),
     );
     if (res.statusCode != 200 && res.statusCode != 201) {
-      throw Exception('Erreur enregistrement device: ${res.body}');
+      throw Exception('Erreur enregistrement device: ${res.statusCode} ${res.body}');
     }
   }
 
@@ -551,11 +621,32 @@ class ApiService {
     if (res.statusCode != 200) {
       throw Exception('Erreur matches: ${res.statusCode} ${res.body}');
     }
-    final List list = json.decode(res.body);
-    return list.map((e) => HelpRequestMatch.fromJson(e)).toList();
+    final decoded = json.decode(res.body);
+    // Tolère 2 formats : soit une liste brute, soit { items: [...] }
+    final List listJson = (decoded is List)
+      ? decoded
+      : (decoded is Map<String, dynamic> ? (decoded['items'] as List? ?? const []) : const []);
+
+    return listJson
+      .whereType<Map<String, dynamic>>()
+      .map((e) => HelpRequestMatch.fromJson(e))
+      .toList();
   }
 
-  // ---------- Tuteur : accepter une demande -> booking ----------
+
+
+Future<void> acceptInstantRequest({required int helpRequestId}) async {
+  final headers = await _authHeaders();
+  final uri = Uri.parse('$baseUrl/tutors/me/accept-request')
+      .replace(queryParameters: {'help_request_id': '$helpRequestId'});
+  final res = await http.post(uri, headers: headers);
+  if (res.statusCode != 200) {
+    throw Exception('Acceptation express échouée: ${res.statusCode} ${res.body}');
+  }
+}
+
+
+  // ---------- Tuteur : accepter une demande -> booking (flux planifié) ----------
   Future<Map<String, dynamic>> acceptHelpRequest({
     required int helpRequestId,
     required int availabilityId,
@@ -576,6 +667,18 @@ class ApiService {
     }
     return json.decode(res.body) as Map<String, dynamic>;
   }
+
+//   Future<void> acceptInstantRequest(int helpRequestId) async {
+//   final jwt = await storage.read(key: 'access_token');
+//   final uri = Uri.parse('$baseUrl/tutors/me/accept-request?help_request_id=$helpRequestId');
+//   final res = await http.post(
+//     uri,
+//     headers: {'Authorization': 'Bearer $jwt'},
+//   );
+//   if (res.statusCode != 200) {
+//     throw Exception('Accept échoué: ${res.body}');
+//   }
+// }
 
   // ---------- Booking -> PATCH (confirm/cancel/complete) ----------
   Future<Map<String, dynamic>> updateBookingStatus({

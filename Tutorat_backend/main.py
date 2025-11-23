@@ -19,7 +19,8 @@ from database import SessionLocal, engine
 from models import Base
 from datetime import datetime, time as dtime
 from realtime import router as realtime_router
-
+from tutors import router as tutors_router
+from instant import instant_router
 
 
 load_dotenv()
@@ -34,6 +35,8 @@ app = FastAPI()
 
 app.include_router(payments.router)
 app.include_router(realtime_router)
+app.include_router(tutors_router)
+app.include_router(instant_router)
 
 # Static pour servir les uploads (images chat)
 os.makedirs("static/uploads", exist_ok=True)
@@ -568,45 +571,50 @@ def advanced_search_tutors(
     return results
 
 
+@app.get("/__routes__")
+def list_routes():
+    return sorted([getattr(r, "path", str(r)) for r in app.routes])
+
+
 # --- Matching tuteur ---
-@app.get("/tutors/me/matches", response_model=List[schemas.HelpRequestMatchOut])
-def tutor_matches(
-    max_distance_km: float = 20.0,
-    include_without_location: bool = False,
-    mode: Optional[str] = None,  # "online" | "in_person" | "hybrid"
-    desired_day_of_week: Optional[int] = None,
-    desired_start_time: Optional[dtime] = None,
-    desired_end_time: Optional[dtime] = None,
-    sort_by: str = "distance",  # "distance" | "date"
-    order: str = "asc",  # "asc" | "desc"
-    page: int = 1,
-    page_size: int = 20,
-    current_user: models.User = Depends(auth.get_current_user),
-    db: Session = Depends(get_db),
-):
-    if not current_user.is_tutor:
-        raise HTTPException(status_code=403, detail="Réservé aux tuteurs")
+# @app.get("/tutors/me/matches", response_model=List[schemas.HelpRequestMatchOut])
+# def tutor_matches(
+#     max_distance_km: float = 20.0,
+#     include_without_location: bool = False,
+#     mode: Optional[str] = None,  # "online" | "in_person" | "hybrid"
+#     desired_day_of_week: Optional[int] = None,
+#     desired_start_time: Optional[dtime] = None,
+#     desired_end_time: Optional[dtime] = None,
+#     sort_by: str = "distance",  # "distance" | "date"
+#     order: str = "asc",  # "asc" | "desc"
+#     page: int = 1,
+#     page_size: int = 20,
+#     current_user: models.User = Depends(auth.get_current_user),
+#     db: Session = Depends(get_db),
+# ):
+#     if not current_user.is_tutor:
+#         raise HTTPException(status_code=403, detail="Réservé aux tuteurs")
 
-    pairs = crud.get_tutor_matches_advanced(
-        db,
-        current_user,
-        max_distance_km=max_distance_km,
-        include_without_location=include_without_location,
-        mode=mode,
-        desired_day_of_week=desired_day_of_week,
-        desired_start_time=desired_start_time,
-        desired_end_time=desired_end_time,
-        sort_by=sort_by,
-        order=order,
-    )
+#     pairs = crud.get_tutor_matches_advanced(
+#         db,
+#         current_user,
+#         max_distance_km=max_distance_km,
+#         include_without_location=include_without_location,
+#         mode=mode,
+#         desired_day_of_week=desired_day_of_week,
+#         desired_start_time=desired_start_time,
+#         desired_end_time=desired_end_time,
+#         sort_by=sort_by,
+#         order=order,
+#     )
 
-    start = (page - 1) * page_size
-    end = start + page_size
-    page_pairs = pairs[start:end]
+#     start = (page - 1) * page_size
+#     end = start + page_size
+#     page_pairs = pairs[start:end]
 
-    return [
-        schemas.HelpRequestMatchOut(request=p[0], distance_km=p[1]) for p in page_pairs
-    ]
+#     return [
+#         schemas.HelpRequestMatchOut(request=p[0], distance_km=p[1]) for p in page_pairs
+#     ]
 
 
 # --- Actions tuteur sur booking ---
