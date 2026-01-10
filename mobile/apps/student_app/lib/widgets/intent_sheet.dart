@@ -38,7 +38,7 @@ Future<IntentResult?> showIntentSheet({
               DropdownButtonFormField<Subject>(
                 decoration: const InputDecoration(border: OutlineInputBorder(), labelText: 'Matière'),
                 items: subjects.map((s) => DropdownMenuItem(value: s, child: Text(s.name))).toList(),
-                value: subject,
+                initialValue: subject,
                 onChanged: (v) => setState(() => subject = v),
               ),
               const SizedBox(height: 12),
@@ -50,7 +50,7 @@ Future<IntentResult?> showIntentSheet({
               const SizedBox(height: 12),
               DropdownButtonFormField<int>(
                 decoration: const InputDecoration(border: OutlineInputBorder(), labelText: 'Durée'),
-                value: duration,
+                initialValue: duration,
                 items: const [
                   DropdownMenuItem(value: 5,  child: Text('5 min')),
                   DropdownMenuItem(value: 15, child: Text('15 min')),
@@ -62,7 +62,7 @@ Future<IntentResult?> showIntentSheet({
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
                 decoration: const InputDecoration(border: OutlineInputBorder(), labelText: 'Modalité'),
-                value: mode,
+                initialValue: mode,
                 items: const [
                   DropdownMenuItem(value: 'online', child: Text('En ligne')),
                   DropdownMenuItem(value: 'in_person', child: Text('Présentiel')),

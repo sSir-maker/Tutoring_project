@@ -94,7 +94,7 @@ class PushNotifications {
         final title = m.notification?.title ?? 'Nouvelle activité';
         final body = m.notification?.body ?? '';
         if (ScaffoldMessenger.maybeOf(context) != null) {
-          ScaffoldMessenger.of(context)!.showSnackBar(SnackBar(content: Text('$title ${body.isNotEmpty ? "– $body" : ""}')));
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$title ${body.isNotEmpty ? "– $body" : ""}')));
         }
         break;
       }

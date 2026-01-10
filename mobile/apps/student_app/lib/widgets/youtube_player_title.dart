@@ -16,34 +16,25 @@ class YoutubePlayerTile extends StatefulWidget {
 }
 
 class _YoutubePlayerTileState extends State<YoutubePlayerTile> {
-  late final YoutubePlayerController _controller;
+  YoutubePlayerController? _controller;
+  bool _isPlaying = false;
 
-  @override
-  void initState() {
-    super.initState();
-    // Option A: controller prêt à l’emploi pour une vidéo unique
+  void _startPlayer() {
+    if (_controller != null) return;
+    
     _controller = YoutubePlayerController.fromVideoId(
       videoId: widget.videoId,
-      autoPlay: false, // <-- c’est ici maintenant, pas dans Params
+      autoPlay: true, // Démarre automatiquement quand l'utilisateur clique
       params: const YoutubePlayerParams(
         showFullscreenButton: true,
-        // autres options utiles:
-        // showControls: true,
-        // mute: false,
-        // enableCaption: true,
-        // captionLanguage: 'en',
       ),
     );
-
-    // Option B (alternative si tu préfères l’autre pattern) :
-    // _controller = YoutubePlayerController(
-    //   params: const YoutubePlayerParams(showFullscreenButton: true),
-    // )..cueVideoById(videoId: widget.videoId); // cue = pas d’autoplay
+    setState(() => _isPlaying = true);
   }
 
   @override
   void dispose() {
-    _controller.close();
+    _controller?.close();
     super.dispose();
   }
 
@@ -59,11 +50,48 @@ class _YoutubePlayerTileState extends State<YoutubePlayerTile> {
             const SizedBox(height: 8),
             AspectRatio(
               aspectRatio: 16 / 9,
-              child: YoutubePlayer(controller: _controller),
+              child: _isPlaying && _controller != null
+                  ? YoutubePlayer(controller: _controller!)
+                  : _buildThumbnail(),
             ),
           ],
         ),
       ),
+    );
+  }
+
+  /// Affiche une miniature YouTube cliquable au lieu de charger le lecteur directement
+  Widget _buildThumbnail() {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        // Miniature YouTube
+        Image.network(
+          'https://img.youtube.com/vi/${widget.videoId}/hqdefault.jpg',
+          fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => Container(
+            color: Colors.grey[300],
+            child: const Icon(Icons.video_library, size: 48),
+          ),
+        ),
+        // Overlay semi-transparent
+        Container(color: Colors.black26),
+        // Bouton Play
+        Center(
+          child: Material(
+            color: Colors.red,
+            shape: const CircleBorder(),
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: _startPlayer,
+              child: const Padding(
+                padding: EdgeInsets.all(16),
+                child: Icon(Icons.play_arrow, color: Colors.white, size: 48),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

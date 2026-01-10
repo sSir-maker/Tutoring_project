@@ -3,9 +3,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:tutorat_frontend/screens/student_places_map_screen.dart';
 import '../services/api_service.dart';
 import '../models/user.dart';
-import '../utils/time_utils.dart';
 import '../utils/prefs.dart';
-import 'tutor_results_screen.dart';
 import '../widgets/intent_sheet.dart';
 import '../widgets/pomodoro.dart';
 
@@ -335,8 +333,8 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
       future: Future.wait([Prefs.getStreak(), Prefs.getStudyMinutes()]),
       builder: (_, snap) {
         if (!snap.hasData) return const SizedBox.shrink();
-        final streak = snap.data![0] as int;
-        final minutes = snap.data![1] as int;
+        final streak = snap.data![0];
+        final minutes = snap.data![1];
         return Card(
           child: ListTile(
             leading: const Icon(Icons.insights),

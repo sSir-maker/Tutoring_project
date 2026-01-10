@@ -592,7 +592,7 @@ class _TutorInfoSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = result.tutor;
 
-    Widget _estimationWidget() {
+    Widget estimationWidget() {
       if (loadingEstimate) return const Text('Calcul de l’estimation…');
       if (estimateError != null) {
         return Text('Estimation indisponible: $estimateError', style: const TextStyle(color: Colors.red));
@@ -633,7 +633,7 @@ class _TutorInfoSheet extends StatelessWidget {
           Text('Distance ~ ${result.distanceKm.toStringAsFixed(1)} km'),
           const SizedBox(height: 8),
 
-          _estimationWidget(),
+          estimationWidget(),
 
           const SizedBox(height: 12),
           Row(

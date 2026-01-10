@@ -30,27 +30,43 @@ class User {
   });
 
   factory User.fromJson(Map<String, dynamic> json) {
+    // Extraire les valeurs avec gestion des null
+    final tutorData = json['tutor'] as Map<String, dynamic>?;
+    final baseData = json;
+    
+    // Gérer is_tutor (peut être null, donc utiliser ?? false)
+    final isTutorValue = tutorData?['is_tutor'] ?? baseData['is_tutor'] ?? false;
+    final isTutor = isTutorValue is bool ? isTutorValue : (isTutorValue == true || isTutorValue == 1);
+    
+    // Gérer is_active (par défaut true si non spécifié)
+    final isActiveValue = tutorData?['is_active'] ?? baseData['is_active'] ?? true;
+    final isActive = isActiveValue is bool ? isActiveValue : (isActiveValue != false && isActiveValue != 0);
     
     return User(
-      id: json['tutor']?['id'] ?? json['id'],
-      email: json['tutor']?['email'] ?? json['email'],
-      isTutor: json['tutor']?['is_tutor'] ?? json['is_tutor'],
-      isActive: json['tutor']?['is_active'] ?? json['is_active'],
-      subjects: json['tutor']?['subjects'] != null
-          ? (json['tutor']['subjects'] as List).map((e) => Subject.fromJson(e)).toList()
-          : (json['subjects'] != null
-              ? (json['subjects'] as List).map((e) => Subject.fromJson(e)).toList()
+      id: (tutorData?['id'] ?? baseData['id']) as int,
+      email: (tutorData?['email'] ?? baseData['email']) as String,
+      isTutor: isTutor,
+      isActive: isActive,
+      subjects: tutorData?['subjects'] != null
+          ? (tutorData!['subjects'] as List).map((e) => Subject.fromJson(e as Map<String, dynamic>)).toList()
+          : (baseData['subjects'] != null
+              ? (baseData['subjects'] as List).map((e) => Subject.fromJson(e as Map<String, dynamic>)).toList()
               : null),
-      latitude: (json['tutor']?['latitude'] ?? json['latitude'])?.toDouble(),
-      longitude: (json['tutor']?['longitude'] ?? json['longitude'])?.toDouble(),
+      latitude: (tutorData?['latitude'] ?? baseData['latitude']) != null 
+          ? ((tutorData?['latitude'] ?? baseData['latitude']) as num).toDouble() 
+          : null,
+      longitude: (tutorData?['longitude'] ?? baseData['longitude']) != null
+          ? ((tutorData?['longitude'] ?? baseData['longitude']) as num).toDouble()
+          : null,
       // mapping snake_case du backend → camelCase Flutter
-      firstName: json['tutor'] ?? json['first_name'],
-      lastName: json['tutor'] ?? json['last_name'],
-      nextExamSubject: json['tutor'] ?? json['next_exam_subject'],
-      nextExamDate: json['tutor'] ?? json['next_exam_date'] != null ? DateTime.parse('next_exam_date') : null,
-
-      averageRating: json['average_rating'] != null
-          ? (json['average_rating'] as num).toDouble()
+      firstName: tutorData?['first_name'] ?? baseData['first_name'] as String?,
+      lastName: tutorData?['last_name'] ?? baseData['last_name'] as String?,
+      nextExamSubject: tutorData?['next_exam_subject'] ?? baseData['next_exam_subject'] as String?,
+      nextExamDate: (tutorData?['next_exam_date'] ?? baseData['next_exam_date']) != null 
+          ? DateTime.parse(tutorData?['next_exam_date'] ?? baseData['next_exam_date'] as String)
+          : null,
+      averageRating: (tutorData?['average_rating'] ?? baseData['average_rating']) != null
+          ? ((tutorData?['average_rating'] ?? baseData['average_rating']) as num).toDouble()
           : null,
     );
   }

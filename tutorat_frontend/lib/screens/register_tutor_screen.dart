@@ -21,6 +21,7 @@ class _RegisterTutorScreenState extends State<RegisterTutorScreen> {
   List<int> selectedSubjectIds = [];
   String? _error;
   bool _loading = false;
+  bool _loadingSubjects = true; // Indicateur de chargement des matières
 
   @override
   void initState() {
@@ -38,11 +39,21 @@ class _RegisterTutorScreenState extends State<RegisterTutorScreen> {
   }
 
   Future<void> _loadSubjects() async {
+    setState(() { _loadingSubjects = true; });
     try {
       final fetched = await _api.fetchSubjects();
-      setState(() { subjects = fetched; });
+      setState(() { 
+        subjects = fetched;
+        _loadingSubjects = false;
+        if (_error != null && _error!.contains('matières')) {
+          _error = null; // Effacer l'erreur de chargement si succès
+        }
+      });
     } catch (e) {
-      setState(() { _error = e.toString(); });
+      setState(() { 
+        _error = 'Erreur chargement matières: ${e.toString()}';
+        _loadingSubjects = false;
+      });
     }
   }
 
@@ -132,19 +143,40 @@ class _RegisterTutorScreenState extends State<RegisterTutorScreen> {
 
               Text("Choisissez vos matières :", style: Theme.of(context).textTheme.titleMedium),
               const SizedBox(height: 8),
-              ...subjects.map((s) => CheckboxListTile(
-                    value: selectedSubjectIds.contains(s.id),
-                    onChanged: (val) {
-                      setState(() {
-                        if (val == true) {
-                          selectedSubjectIds.add(s.id);
-                        } else {
-                          selectedSubjectIds.remove(s.id);
-                        }
-                      });
-                    },
-                    title: Text(s.name),
-                  )),
+              
+              // Indicateur de chargement
+              if (_loadingSubjects)
+                const Padding(
+                  padding: EdgeInsets.all(16.0),
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              // Liste des matières avec checkboxes
+              else if (subjects.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.all(8.0),
+                  child: Text(
+                    'Aucune matière disponible',
+                    style: TextStyle(color: Colors.grey[600]),
+                  ),
+                )
+              else
+                ...subjects.map((s) => CheckboxListTile(
+                      value: selectedSubjectIds.contains(s.id),
+                      onChanged: (val) {
+                        setState(() {
+                          if (val == true) {
+                            selectedSubjectIds.add(s.id);
+                          } else {
+                            selectedSubjectIds.remove(s.id);
+                          }
+                          // Effacer l'erreur si une matière est sélectionnée
+                          if (selectedSubjectIds.isNotEmpty && _error == "Veuillez choisir au moins une matière.") {
+                            _error = null;
+                          }
+                        });
+                      },
+                      title: Text(s.name),
+                    )),
 
               if (_error != null) ...[
                 const SizedBox(height: 8),

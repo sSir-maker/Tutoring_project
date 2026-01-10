@@ -1,0 +1,334 @@
+
+services:
+  # API Gateway
+  api-gateway:
+    build: ./api-gateway
+    ports:
+      - "8000:8000"
+    environment:
+      - FLASK_ENV=development
+      - JWT_SECRET=${JWT_SECRET:-dev-secret-change-me}
+      - JWT_ALG=${JWT_ALG:-HS256}
+    depends_on:
+      - auth-service
+      - user-service
+      - notification-service
+      - matching-service
+      - booking-service
+      - chat-service
+      - review-service
+      - subject-service
+      - payments-service
+      - upload-service
+    networks:
+      - tutorat-network
+
+  # Nginx
+  nginx:
+    image: nginx:alpine
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - api-gateway
+    networks:
+      - tutorat-network
+
+  # Auth Service
+  auth-service:
+    build: ./services/auth-service
+    ports:
+      - "5001:5000"
+    environment:
+      - FLASK_ENV=development
+      - DATABASE_URL=sqlite:///auth.db
+      - USER_SERVICE_URL=http://user-service:5000
+      - SUBJECT_SERVICE_URL=http://subject-service:5000
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-CHANGE_ME}
+      - JWT_SECRET=${JWT_SECRET:-dev-secret-change-me}
+      - JWT_ALG=${JWT_ALG:-HS256}
+    depends_on:
+      user-service:
+        condition: service_started
+      subject-service:
+        condition: service_started
+    networks:
+      - tutorat-network
+
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15-alpine
+    environment:
+      - POSTGRES_USER=tutorat_user
+      - POSTGRES_PASSWORD=tutorat_password
+      - POSTGRES_DB=tutorat_users
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - tutorat-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tutorat_user -d tutorat_users"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # User Service
+  user-service:
+    build: ./services/user-service
+    ports:
+      - "5002:5000"
+    environment:
+      - FLASK_ENV=development
+      - DATABASE_URL=postgresql://tutorat_user:tutorat_password@postgres:5432/tutorat_users
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - tutorat-network
+
+  # Notification Service
+  notification-service:
+    build: ./services/notification-service
+    ports:
+      - "5003:5000"
+    environment:
+      - FLASK_ENV=development
+    networks:
+      - tutorat-network
+
+  # Matching Service
+  matching-service:
+    build: ./services/matching-service
+    ports:
+      - "5004:5000"
+    environment:
+      - FLASK_ENV=development
+      - DATABASE_URL=postgresql://tutorat_matching_user:tutorat_matching_password@postgres-matching:5432/tutorat_matching
+    depends_on:
+      postgres-matching:
+        condition: service_healthy
+    networks:
+      - tutorat-network
+
+  # PostgreSQL Database for Matching Service
+  postgres-matching:
+    image: postgres:15-alpine
+    environment:
+      - POSTGRES_USER=tutorat_matching_user
+      - POSTGRES_PASSWORD=tutorat_matching_password
+      - POSTGRES_DB=tutorat_matching
+    ports:
+      - "5434:5432"
+    volumes:
+      - postgres_matching_data:/var/lib/postgresql/data
+    networks:
+      - tutorat-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tutorat_matching_user -d tutorat_matching"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # Booking Service
+  booking-service:
+    build: ./services/booking-service
+    ports:
+      - "5005:5000"
+    environment:
+      - FLASK_ENV=development
+      - DATABASE_URL=postgresql://tutorat_booking_user:tutorat_booking_password@postgres-booking:5432/tutorat_booking
+    depends_on:
+      postgres-booking:
+        condition: service_healthy
+    networks:
+      - tutorat-network
+
+  # PostgreSQL Database for Booking Service
+  postgres-booking:
+    image: postgres:15-alpine
+    environment:
+      - POSTGRES_USER=tutorat_booking_user
+      - POSTGRES_PASSWORD=tutorat_booking_password
+      - POSTGRES_DB=tutorat_booking
+    ports:
+      - "5435:5432"
+    volumes:
+      - postgres_booking_data:/var/lib/postgresql/data
+    networks:
+      - tutorat-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tutorat_booking_user -d tutorat_booking"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # Chat Service
+  chat-service:
+    build: ./services/chat-service
+    ports:
+      - "5006:5000"
+    environment:
+      - FLASK_ENV=development
+      - DATABASE_URL=postgresql://tutorat_chat_user:tutorat_chat_password@postgres-chat:5432/tutorat_chat
+      - USER_SERVICE_URL=http://user-service:5000
+      - JWT_SECRET=${JWT_SECRET:-dev-secret-change-me}
+      - JWT_ALG=${JWT_ALG:-HS256}
+    depends_on:
+      postgres-chat:
+        condition: service_healthy
+      user-service:
+        condition: service_started
+    networks:
+      - tutorat-network
+
+  # PostgreSQL Database for Chat Service
+  postgres-chat:
+    image: postgres:15-alpine
+    environment:
+      - POSTGRES_USER=tutorat_chat_user
+      - POSTGRES_PASSWORD=tutorat_chat_password
+      - POSTGRES_DB=tutorat_chat
+    ports:
+      - "5436:5432"
+    volumes:
+      - postgres_chat_data:/var/lib/postgresql/data
+    networks:
+      - tutorat-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tutorat_chat_user -d tutorat_chat"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # Review Service
+  review-service:
+    build: ./services/review-service
+    ports:
+      - "5007:5000"
+    environment:
+      - FLASK_ENV=development
+      - DATABASE_URL=postgresql://tutorat_reviews_user:tutorat_reviews_password@postgres-review:5432/tutorat_reviews
+    depends_on:
+      postgres-review:
+        condition: service_healthy
+    networks:
+      - tutorat-network
+
+  # PostgreSQL Database for Review Service
+  postgres-review:
+    image: postgres:15-alpine
+    environment:
+      - POSTGRES_USER=tutorat_reviews_user
+      - POSTGRES_PASSWORD=tutorat_reviews_password
+      - POSTGRES_DB=tutorat_reviews
+    ports:
+      - "5437:5432"
+    volumes:
+      - postgres_review_data:/var/lib/postgresql/data
+    networks:
+      - tutorat-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tutorat_reviews_user -d tutorat_reviews"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # PostgreSQL Database for Subject Service
+  postgres-subjects:
+    image: postgres:15-alpine
+    environment:
+      - POSTGRES_USER=tutorat_subject_user
+      - POSTGRES_PASSWORD=tutorat_subject_password
+      - POSTGRES_DB=tutorat_subjects
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_subjects_data:/var/lib/postgresql/data
+    networks:
+      - tutorat-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tutorat_subject_user -d tutorat_subjects"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # Subject Service
+  subject-service:
+    build: ./services/subject-service
+    ports:
+      - "5008:5000"
+    environment:
+      - FLASK_ENV=development
+      - DATABASE_URL=postgresql://tutorat_subject_user:tutorat_subject_password@postgres-subjects:5432/tutorat_subjects
+    depends_on:
+      postgres-subjects:
+        condition: service_healthy
+    networks:
+      - tutorat-network
+
+  # Payments Service
+  payments-service:
+    build: ./services/payments-service
+    ports:
+      - "5009:5000"
+    environment:
+      - FLASK_ENV=development
+      - DATABASE_URL=postgresql://tutorat_payments_user:tutorat_payments_password@postgres-payments:5432/tutorat_payments
+      - STRIPE_SECRET_KEY=${STRIPE_SECRET_KEY:-}
+      - STRIPE_WEBHOOK_SECRET=${STRIPE_WEBHOOK_SECRET:-}
+    depends_on:
+      postgres-payments:
+        condition: service_healthy
+    networks:
+      - tutorat-network
+
+  # PostgreSQL Database for Payments Service
+  postgres-payments:
+    image: postgres:15-alpine
+    environment:
+      - POSTGRES_USER=tutorat_payments_user
+      - POSTGRES_PASSWORD=tutorat_payments_password
+      - POSTGRES_DB=tutorat_payments
+    ports:
+      - "5438:5432"
+    volumes:
+      - postgres_payments_data:/var/lib/postgresql/data
+    networks:
+      - tutorat-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tutorat_payments_user -d tutorat_payments"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # Upload Service
+  upload-service:
+    build: ./services/upload-service
+    ports:
+      - "5010:5000"
+    environment:
+      - FLASK_ENV=development
+      - UPLOAD_DIR=/app/static/uploads
+      - PUBLIC_BASE_URL=http://localhost:8000
+    volumes:
+      - uploads_data:/app/static/uploads
+    networks:
+      - tutorat-network
+
+networks:
+  tutorat-network:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  postgres_subjects_data:
+  postgres_matching_data:
+  postgres_booking_data:
+  postgres_chat_data:
+  postgres_review_data:
+  postgres_payments_data:
+  uploads_data:
+

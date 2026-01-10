@@ -4,7 +4,7 @@
 //   int addOne(int value) => value + 1;
 // }
 
-library tutorat_core;
+library;
 //library core;
 
 // models
@@ -18,6 +18,8 @@ export 'models/payment_intent_resp.dart';
 
 // services
 export 'services/api_service.dart';
+export 'services/payments_service.dart';
+export 'services/chat_service.dart';
 
 // utils
 export 'utils/time_utils.dart';

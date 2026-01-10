@@ -67,7 +67,7 @@ class FcmService {
   static Future<String?> waitForFcmToken({Duration timeout = const Duration(seconds: 10)}) async {
     // Premier essai direct
     String? t = await _messaging.getToken();
-    if (t != null) return t;
+    return t;
 
     // Sinon on écoute le rafraîchissement
     final c = Completer<String?>();

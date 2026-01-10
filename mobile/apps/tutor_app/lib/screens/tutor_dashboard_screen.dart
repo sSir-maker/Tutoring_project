@@ -1,7 +1,6 @@
 // tutor_app/lib/screens/tutor_dashboard_screen.dart
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:tutorat_core/services/api_service.dart';
 import 'package:tutorat_core/tutorat_core.dart'; // si tu exportes les modèles/services depuis le core
 import 'tutor_subjects_screen.dart';
 import 'weekly_availability_screen.dart';

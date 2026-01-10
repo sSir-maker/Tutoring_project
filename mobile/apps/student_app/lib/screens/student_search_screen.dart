@@ -279,7 +279,7 @@ class _StudentSearchScreenState extends State<StudentSearchScreen> {
           DropdownButtonFormField<Subject>(
             decoration: const InputDecoration(border: OutlineInputBorder(), labelText: 'Choose your subject'),
             items: _subjects.map((s) => DropdownMenuItem(value: s, child: Text(s.name))).toList(),
-            value: _selectedSubject,
+            initialValue: _selectedSubject,
             onChanged: (v) => setState(() => _selectedSubject = v),
           ),
 

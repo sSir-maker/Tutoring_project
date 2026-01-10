@@ -85,6 +85,7 @@ class User {
 
   final String? firstName;
   final String? lastName;
+  final String? phone;
 
   final double? latitude;
   final double? longitude;
@@ -99,6 +100,16 @@ class User {
   /// Rayon préféré du tuteur en km (vient de service_radius_km côté backend)
   final double? serviceRadiusKm;
 
+  /// Bio du tuteur
+  final String? bio;
+
+  /// Tarif horaire en cents (ex: 2500 = 25.00 CAD)
+  final int? hourlyRateCents;
+
+  /// Note moyenne du tuteur
+  final double? ratingAvg;
+  final int? ratingCount;
+
   /// Matières enseignées (pour un tuteur)
   final List<Subject>? subjects;
   
@@ -110,6 +121,7 @@ class User {
     this.isActive,
     this.firstName,
     this.lastName,
+    this.phone,
     this.latitude,
     this.longitude,
     this.googleId,
@@ -117,12 +129,16 @@ class User {
     this.nextExamDate,
     this.serviceRadiusKm,
     this.isOnDuty,
+    this.bio,
+    this.hourlyRateCents,
+    this.ratingAvg,
+    this.ratingCount,
     this.subjects,
   });
 
   factory User.fromJson(Map<String, dynamic> j) {
     // next_exam_date peut être "YYYY-MM-DD" -> on tente un parse sûr
-    DateTime? _parseDate(dynamic v) {
+    DateTime? parseDate(dynamic v) {
       if (v == null) return null;
       try {
         return DateTime.parse(v as String);
@@ -131,7 +147,7 @@ class User {
       }
     }
 
-    double? _toDouble(dynamic v) {
+    double? toDouble(dynamic v) {
       if (v == null) return null;
       if (v is num) return v.toDouble();
       if (v is String) return double.tryParse(v);
@@ -151,13 +167,18 @@ class User {
       isActive: j['is_active'] as bool?,
       firstName: j['first_name'] as String?,
       lastName: j['last_name'] as String?,
-      latitude: _toDouble(j['latitude']),
-      longitude: _toDouble(j['longitude']),
+      phone: j['phone'] as String?,
+      latitude: toDouble(j['latitude']),
+      longitude: toDouble(j['longitude']),
       googleId: j['google_id'] as String?,
       nextExamSubject: j['next_exam_subject'] as String?,
-      nextExamDate: _parseDate(j['next_exam_date']),
-      serviceRadiusKm: _toDouble(j['service_radius_km']), // <-- mapping snake_case -> camelCase
+      nextExamDate: parseDate(j['next_exam_date']),
+      serviceRadiusKm: toDouble(j['service_radius_km']),
       isOnDuty: j['is_on_duty'] as bool?,
+      bio: j['bio'] as String?,
+      hourlyRateCents: j['hourly_rate_cents'] as int?,
+      ratingAvg: toDouble(j['rating_avg']),
+      ratingCount: j['rating_count'] as int?,
       subjects: subs,
     );
   }
@@ -169,6 +190,7 @@ class User {
     'is_active': isActive,
     'first_name': firstName,
     'last_name': lastName,
+    'phone': phone,
     'latitude': latitude,
     'longitude': longitude,
     'google_id': googleId,
@@ -176,8 +198,24 @@ class User {
     'next_exam_date': nextExamDate?.toIso8601String(),
     'service_radius_km': serviceRadiusKm,
     'is_on_duty': isOnDuty,
+    'bio': bio,
+    'hourly_rate_cents': hourlyRateCents,
+    'rating_avg': ratingAvg,
+    'rating_count': ratingCount,
     'subjects': subjects?.map((s) => s.toJson()).toList(),
   };
+
+  /// Formatte le tarif horaire en dollars
+  String get hourlyRateFormatted {
+    if (hourlyRateCents == null) return 'N/A';
+    return '\$${(hourlyRateCents! / 100).toStringAsFixed(2)}';
+  }
+
+  /// Nom complet
+  String get fullName {
+    final parts = [firstName, lastName].whereType<String>().toList();
+    return parts.isNotEmpty ? parts.join(' ') : email;
+  }
 }
 
 class TutorSearchResult {

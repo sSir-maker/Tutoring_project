@@ -14,18 +14,29 @@ class StudentRoot extends StatefulWidget {
 
 class _StudentRootState extends State<StudentRoot> {
   int _index = 0;
-  final _pages = const [
-    StudentHomeScreen(),       // Accueil
-    StudentResourcesScreen(),  // Ressources
-    StudentSearchScreen(),     // Recherche
-    StudentCareersScreen(),    // Carrières
-    StudentAccountScreen(),    // Compte
-  ];
+
+  // Chargement paresseux - la page est créée seulement quand on y accède
+  Widget _buildCurrentPage() {
+    switch (_index) {
+      case 0:
+        return const StudentHomeScreen();
+      case 1:
+        return const StudentResourcesScreen();
+      case 2:
+        return const StudentSearchScreen();
+      case 3:
+        return const StudentCareersScreen();
+      case 4:
+        return const StudentAccountScreen();
+      default:
+        return const StudentHomeScreen();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: _pages[_index],
+      body: _buildCurrentPage(),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
         onDestinationSelected: (i) => setState(() => _index = i),

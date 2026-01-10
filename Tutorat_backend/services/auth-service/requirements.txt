@@ -1,0 +1,15 @@
+flask==2.3.3
+flask-sqlalchemy==3.0.5
+flask-jwt-extended==4.5.2
+werkzeug==2.3.7
+fastapi==0.104.1
+uvicorn==0.24.0
+sqlalchemy==2.0.23
+psycopg2-binary==2.9.9
+python-jose==3.3.0
+passlib==1.7.4
+python-multipart==0.0.6
+requests==2.31.0
+pydantic==2.5.0
+email-validator==2.1.0
+google-auth==2.23.4

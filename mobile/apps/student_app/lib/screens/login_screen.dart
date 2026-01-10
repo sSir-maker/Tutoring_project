@@ -35,16 +35,19 @@ class _LoginScreenState extends State<LoginScreen> {
       await _api.login(_emailController.text.trim(), _passwordController.text);
 
 
-      // FCM token -> backend
-    try{
-      final fcmToken = await FirebaseMessaging.instance.getToken();
-      if (fcmToken != null) {
-        await _api.registerDeviceToken(
-          token: fcmToken,
-          platform: Platform.isIOS ? 'ios' : 'android',
-        );
-      }} catch(_){
-        // on va s'en occuper
+      // FCM token -> backend (non bloquant)
+      try {
+        final fcmToken = await FirebaseMessaging.instance.getToken()
+            .timeout(const Duration(seconds: 5));
+        if (fcmToken != null) {
+          await _api.registerDeviceToken(
+            token: fcmToken,
+            platform: Platform.isIOS ? 'ios' : 'android',
+          );
+        }
+      } catch (_) {
+        // FCM non disponible ou timeout - on continue quand même
+        debugPrint('FCM token non disponible');
       }
 
       // 2) on récupère le profil

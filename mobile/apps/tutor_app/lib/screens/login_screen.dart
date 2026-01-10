@@ -32,8 +32,10 @@ class _LoginScreenState extends State<LoginScreen> {
       final me = await _api.getCurrentUser();
       if (me.isTutor != true) {
         setState(() {
-          _err = "Ce compte n'est pas un tuteur.";
+          _err = "Ce compte n'est pas un compte tuteur.\nVeuillez créer un compte tuteur ou utiliser un compte existant.";
         });
+        // Déconnexion pour permettre la création d'un nouveau compte
+        await _api.logout();
         return; // -> le finally remettra _loading à false
       }
 

@@ -25,7 +25,7 @@ class _WeeklyAvailabilityScreenState extends State<WeeklyAvailabilityScreen> {
       // reset
       for (final d in _days) { d.intervals.clear(); d.isOnline = true; d.isInPerson = true; }
 
-      TimeOfDay _parse(String s) => TimeOfDay(hour: int.parse(s.substring(0,2)), minute: int.parse(s.substring(3,5)));
+      TimeOfDay parse(String s) => TimeOfDay(hour: int.parse(s.substring(0,2)), minute: int.parse(s.substring(3,5)));
 
       // On remplit
       for (final a in avs) {
@@ -33,7 +33,7 @@ class _WeeklyAvailabilityScreenState extends State<WeeklyAvailabilityScreen> {
         final d = _days[day];
         d.isOnline = d.isOnline && (a['is_online'] == true);
         d.isInPerson = d.isInPerson && (a['is_in_person'] == true);
-        d.intervals.add(_Interval(_parse(a['start_time']), _parse(a['end_time'])));
+        d.intervals.add(_Interval(parse(a['start_time']), parse(a['end_time'])));
       }
     } catch (e) {
       _err = e.toString();

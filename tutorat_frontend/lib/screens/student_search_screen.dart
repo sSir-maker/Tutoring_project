@@ -172,7 +172,7 @@ class _StudentSearchScreenState extends State<StudentSearchScreen> {
           DropdownButtonFormField<Subject>(
             decoration: const InputDecoration(border: OutlineInputBorder(), labelText: 'Choose your subject'),
             items: _subjects.map((s) => DropdownMenuItem(value: s, child: Text(s.name))).toList(),
-            value: _selectedSubject,
+            initialValue: _selectedSubject,
             onChanged: (v) => setState(() => _selectedSubject = v),
           ),
 
@@ -202,7 +202,7 @@ class _StudentSearchScreenState extends State<StudentSearchScreen> {
               DropdownMenuItem(value: 'Evening', child: Text('Evening (17:00–21:00)')),
               DropdownMenuItem(value: 'Exact time', child: Text('Exact time')),
             ],
-            value: _timePref,
+            initialValue: _timePref,
             onChanged: (v) => setState(() => _timePref = v),
           ),
           if (_timePref == 'Exact time') ...[
@@ -226,7 +226,7 @@ class _StudentSearchScreenState extends State<StudentSearchScreen> {
               DropdownMenuItem(value: 'School Near me', child: Text('Near me (in-person)')),
               DropdownMenuItem(value: 'Home', child: Text('Home')),
             ],
-            value: _locationPref,
+            initialValue: _locationPref,
             onChanged: (v) => setState(() => _locationPref = v),
           ),
 

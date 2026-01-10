@@ -8,11 +8,7 @@ import '../utils/time_utils.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 //import 'package:intl/intl.dart';
 import 'dart:async';
-import 'dart:convert';
-import 'dart:io';
-import 'package:flutter/foundation.dart';
 
-import 'package:tutorat_frontend/core/api.dart';
 
 
 class UserMe {
@@ -57,7 +53,7 @@ class ApiService {
 
   Future<String> ping() async {
   // Petit GET sur une route publique pour tester la connectivité
-  final res = await http.get(Uri.parse('${baseUrl}/subjects/'));
+  final res = await http.get(Uri.parse('$baseUrl/subjects/'));
   return 'status=${res.statusCode}, len=${res.body.length}';
 }
 
